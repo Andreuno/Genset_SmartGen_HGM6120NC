@@ -1,0 +1,1950 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Genset</title>
+<!-- V18.6: PWA-приложение «Genset» — общий head для обеих сборок: встроенный favicon (PNG data-URI,
+     та же молния, что в icon-*.png), apple-meta для «На главный экран» в iOS, theme-color.
+     Иконки-файлы и service worker лежат рядом с панелью (06_Интерфейс_телефона/). -->
+<link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAB3klEQVR42u2aQU7DMBBF3VF2SAFV0G3FikXPwLk4A+fqGViwQmyhqlROwCJSFDWJ7bHnf8dRsw7qe/b/bRxmc9c+uJovcZVfN4HSVxN53/PLgQ/39fkRvGfjL3ERbpWGT2BIfzmf+Oj328eghgTpL+eTOf3x7TfmtuFHz2VBPPQI9Hj6scakg3joEano6F/fn7R/OOcgzNZq1z7me0U8ukujn6Qi/ZCZrH24xKD09/T7XZtWAE8TeI8S+137/fNX37MQLjwMgavwVCYwSZ9TAKrAmB5RAJQAITlAASa9vYCf3rwAxgIeelABLAXIyTEWKEVvIxBJjyiAgUAMPa4Aitcq+clRPRTFb5dBhIL02mKowtbkL7+JZB8zbVWEEB7Q2qcLmNPntFyWQ5/2Pdsk5z64bDGGmfS6HdAeDoOG+fS6HVB9TNDWhN6V+geHFT32RBbsgMnTkRRc/gpeq0DDU0DAnB54qPecKm0PBlLv2vMEcPQMASg9SmBcABC9w73YIpyG4RFChwcrwKFHCdDoHejdKI0eGCEO/bVANxEynBFZGn3HNpxcWd3IWfIm9AVgLr/9DqDpo0qcvAkE+vHc1uzI2XBiq2zKPfRuBTNzq55aLG5iMDda3+/ATYB9/QORWwZYoMB5JQAAAABJRU5ErkJggg==">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Genset">
+<meta name="theme-color" content="#0b0e10">
+<!-- V18.6.2: полноценное PWA на хостинге: набор в папке Genset_PWA/ — index.html (копия этой
+     панели), manifest.webmanifest (start_url "./" — без кириллицы: «Панель_генератора.html» в
+     start_url давал 404 на GitHub Pages), sw.js и PNG-иконки (192/512, maskable). На HTTPS-хостинге
+     это установка как приложение «Genset» и офлайн-оболочка.
+     V18.6.2: у манифеста и sw.js версионный параметр ?v= — GitHub Pages кэширует файлы на 10 минут
+     (Cache-Control: max-age=600), а service worker V18.6 кэшировал и сам манифест: при переустановке
+     Chrome получал старый манифест со старым start_url — приложение снова открывалось 404. Параметр
+     делает URL манифеста/SW всегда «новым» для любых кэшей; в sw.js манифест и сам SW исключены из
+     кэширования (см. обработчик fetch). Если файлов рядом нет (панель открыта одним HTML-файлом с
+     диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
+     манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
+     «Генератор»). -->
+<link rel="manifest" href="manifest.webmanifest?v=19.0.1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
+button,input{font-family:inherit;color:inherit}
+#app{width:420px;max-width:100%;margin:0 auto;padding:16px;background:#14181b;min-height:100vh;display:flex;flex-direction:column;gap:14px;position:relative}
+.row{display:flex;gap:8px}
+.card{background:#1d2327;border-radius:14px;padding:6px 14px 12px}
+.h{font-size:14px;font-weight:600;color:#c3ccd1;margin-top:4px}
+.dim{color:#9aa7ae}
+.dot{width:9px;height:9px;border-radius:50%;background:#55616a;display:inline-block;flex:none}
+.chip{flex:1;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#1d2327;color:#9aa7ae;font-size:14px}
+.chip.ok{background:#1f3a2e;color:#8ff0be;font-weight:600}.chip.ok .dot{background:#46d68c}
+.chip.bad{background:#3d2220;color:#ffb0a8;font-weight:600}.chip.bad .dot{background:#ff6b5e}
+.chip.warn{background:#3a2c10;color:#ffd27a;font-weight:600}.chip.warn .dot{background:#ffb020}
+.seg{display:flex;background:#1d2327;border-radius:10px;padding:3px;font-size:14px;text-align:center}
+.seg div{flex:1;padding:9px 0;color:#9aa7ae;border-radius:8px}
+.seg div.on{background:#e8edf0;color:#14181b;font-weight:600}
+.grid3{display:grid;grid-template-columns:34px 1fr 1fr 1fr;gap:4px;align-items:baseline;font-variant-numeric:tabular-nums}
+.ph{padding:8px 0;border-top:1px solid #2c353b}.ph b{font-size:13px;color:#ffb020}
+.big{font-size:20px;font-weight:600}.unit{font-size:12px;color:#9aa7ae}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.m{background:#1d2327;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.m .unit{white-space:nowrap}.m .v{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:5px;border-radius:3px;background:#2c353b}.bar i{display:block;height:5px;border-radius:3px}
+.ctl{background:#1d2327;border-radius:14px;padding:4px 14px 14px;display:flex;flex-direction:column}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.sw+.sw{border-top:1px solid #2c353b}
+/* V15.9 (п.10): тап-цели не меньше 44×44 px (Apple HIG / WCAG 2.5.8). Раньше .sbtn/.sin=38px,
+   #gear/#bell=40px, .modes button=42px — на телефоне, особенно в перчатках, легко промахнуться
+   и задеть соседнюю кнопку (Start вместо Manual, Применить вместо соседнего поля). min-height
+   гарантирует зону касания, визуальный размер сохраняем. */
+.tog{width:64px;height:44px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tog span{position:relative;width:56px;height:32px;border-radius:16px;background:#3a444b;transition:background .15s}
+.tog span::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#9aa7ae;transition:left .15s,background .15s}
+.tog[aria-checked=true] span{background:#ffb020}.tog[aria-checked=true] span::after{left:27px;background:#14181b}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.btn{height:52px;border-radius:10px;border:2px solid #3a444b;background:#14181b;font-size:16px;font-weight:600;cursor:pointer}
+.btn.start{border-color:#46d68c;background:#1f3a2e;color:#8ff0be}.btn.stop{border-color:#ff6b5e;background:#3d2220;color:#ffb0a8}
+.btn:active{filter:brightness(1.3)}
+/* V18.2: toast поднят до z-index 10 — сообщения «выполнено/не отправлено» видны ПОВЕРХ оверлея
+   выполнения команды (#busyOv, z-index 9). */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:360px;background:#e8edf0;color:#14181b;font-size:14px;padding:10px 14px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#toast.show{opacity:1}
+/* V18.2: оверлей «команда выполняется» — затемнение экрана и спиннер по центру. Касание фона
+   скрывает оверлей (команда продолжается), курсор pointer подсказывает, что фон кликабельный. */
+#busyOv{position:fixed;inset:0;background:rgba(5,8,10,.62);display:none;align-items:center;justify-content:center;z-index:9;cursor:pointer}
+#busyOv.show{display:flex}
+#busyOv .card{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 24px 16px;background:#1d2327;border:1px solid #3a444b;border-radius:14px;max-width:340px;text-align:center}
+.spin{width:44px;height:44px;border:4px solid #3a444b;border-top-color:#8ff0be;border-radius:50%;animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:1.8s}}
+#busyTxt{font-size:15px;font-weight:600;color:#e8edf0}
+#busySub{font-size:13px;color:#9aa7ae;word-break:break-word}
+#busyHint{font-size:11px;color:#6b7880}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:5;overflow-y:auto}
+.sheet.show{display:flex}
+.sheet .box{width:420px;max-width:100%;background:#1d2327;border-radius:16px 16px 0 0;padding:18px 16px 20px;margin-top:auto}
+.sheet h3{margin:0 0 6px;font-size:18px}.sheet p{margin:0 0 16px;color:#9aa7ae;font-size:14px}
+.sheet .row button{flex:1;height:48px;border-radius:10px;border:2px solid #3a444b;background:#14181b;font-size:16px;font-weight:600;cursor:pointer}
+.sheet .row button.go{border-color:#ffb020;background:#3a2c10;color:#ffd27a}
+.off{opacity:.45}
+.hist{display:flex;flex-direction:column}
+.hrow{padding:9px 0;border-top:1px solid #2c353b;font-size:13px;font-variant-numeric:tabular-nums}
+.hrow:first-child{border-top:0}
+.hrow .a{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.hrow b{font-weight:600}
+.tags{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.tag{font-size:11px;padding:1px 7px;border-radius:9px;background:#2c353b;color:#c3ccd1;white-space:nowrap}
+.tag.al{background:#3d2220;color:#ffb0a8}.tag.ap{background:#1f2f45;color:#9cc8ff}.tag.au{background:#3a2c10;color:#ffd27a}
+/* V16.1: иконки в строках редактора истории — ✎ (изменить) и 🗑 (удалить). */
+.heicon{border:0;background:transparent;color:#9aa7ae;width:32px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;flex:none}
+.heicon svg{display:block}
+.herow .dim{margin-top:2px}
+#histRecEdit{z-index:6}   /* popup записи — над редактором списка (z-index 5) */
+#sheet{z-index:8}         /* подтверждение удаления — над редактором и popup'ом записи */
+@media(hover:hover){.heicon:hover{background:#2c353b;color:#e8edf0}.heicon.del:hover{color:#ff8a80}}
+#link{display:flex;align-items:center;gap:8px;font-size:13px;color:#9aa7ae;text-align:right}
+/* V15.9 (п.11): индикатор возраста последнего пакета. Зелёный (<15 с), жёлтый (15-30 с), красный (>30 с).
+   Показывает, насколько свежи данные на экране. Без него панель выглядит живой, даже если плата
+   замолчала 40 с назад — пользователь принимает решения по протухшим данным. */
+.tile{display:inline-block;padding:3px 9px;border-radius:8px;font-size:12px;font-weight:600;background:rgba(154,167,174,.12);color:#9aa7ae;white-space:nowrap}
+.hintMore{display:inline-block;margin-left:6px;padding:0 6px;border-radius:7px;background:#2c353b;color:#9aa7ae;font-size:11px;line-height:16px;vertical-align:baseline}   /* V18.5 (п.4): метка «ещё» на свёрнутой подсказке */
+.tile.ok{background:#1f3a2e;color:#8ff0be}
+.tile.warn{background:#3a2c10;color:#ffd27a}
+.tile.bad{background:#3d2220;color:#ffb0a8}
+.age{font-size:11px;padding:1px 6px;border-radius:8px;background:#1f3a2e;color:#8ff0be;white-space:nowrap}
+.age.warn{background:#3a2c10;color:#ffd27a}
+.age.bad{background:#3d2220;color:#ffb0a8}
+#gear,#bell{border:0;background:#1d2327;border-radius:10px;width:44px;height:44px;font-size:20px;cursor:pointer;flex:none}
+label.f{display:block;font-size:13px;color:#9aa7ae;margin:10px 0 4px}
+.in{width:100%;height:44px;border-radius:10px;border:2px solid #3a444b;background:#14181b;padding:0 12px;font-size:16px}
+.in:focus{outline:none;border-color:#ffb020}
+.chk{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px}
+.chk input{width:22px;height:22px}
+.modes{display:flex;background:#14181b;border-radius:10px;padding:3px;gap:3px;margin-top:4px}
+.modes button{flex:1;min-height:44px;height:44px;border:0;border-radius:8px;background:transparent;font-size:15px;color:#9aa7ae;cursor:pointer}
+.modes button.on{background:#e8edf0;color:#14181b;font-weight:600}
+.secT{font-size:14px;font-weight:600;color:#c3ccd1;margin:16px 0 0;padding-top:12px;border-top:1px solid #2c353b}
+.hide{display:none}
+.nt{font-size:16px;font-weight:600}
+.mph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 0 12px}
+.link-btn{border:0;background:transparent;color:#9aa7ae;font-size:13px;text-decoration:underline;cursor:pointer;padding:8px 0}
+
+details.ord{margin-top:2px;font-size:13px}
+details.ord summary{cursor:pointer;color:#ffd27a;list-style:none;padding:6px 0}
+details.ord summary::-webkit-details-marker{display:none}
+details.ord[open] summary{color:#9aa7ae}
+.ordB{color:#c3ccd1;line-height:1.5;padding:2px 0 0}
+/* V18.8: «Состояние контроллера» и «Порядок запуска и остановки» — общий вид: одинаковый размер (13px),
+   одинаковый серый #9aa7ae, единые отступы. V19.0.0 (п.2): вся строка состояния В ОДНОМ ЦВЕТЕ —
+   значение больше не белое и не полужирное (было .ctlSt b{color:#e8edf0;font-weight:600}). */
+.ctlSt{font-size:13px;color:#9aa7ae;margin-top:10px}
+.ctlSt b{color:inherit;font-weight:inherit}
+.ordT{font-size:13px;color:#9aa7ae;margin-top:8px}
+/* V19.0.0 (п.10): карточка «Управление» — один заголовок и ДВЕ ОТДЕЛЬНЫЕ карточки .ctl: тумблеры
+   и кнопки двигателя, затем вторая (сноски Remote/Подогрев, «Состояние контроллера», «Порядок
+   запуска и остановки»). Полоска-разделитель .ctlDiv убрана — блоки раздельные, отступ между
+   ними даёт gap колонки (14px).
+   V19.0.0 (доработка по скриншоту эксплуатации): вторая карточка — ЕДИНАЯ гамма и выверенные
+   отступы. Сноски = «Состояние контроллера» = «Порядок запуска» — один цвет #9aa7ae и один
+   кегль 13px (раньше сноски были мельче и тусклее: 12px #7e8b96). «Посмотреть» — акцент
+   #ffd27a, тот же, что у остальных акцентов панели. Отступ вниз держит ПРЕДЫДУЩИЙ элемент
+   (margin-bottom), поэтому скрытые строки (сноски, «Состояние» по настройке) не оставляют
+   дыр: первый видимый элемент прижат к padding-top карточки (12px), снизу — 14px. */
+.ctlInfo{padding-top:12px}
+.ctlInfo .hidN{margin:0 0 10px;gap:4px}
+.ctlInfo .hidn{font-size:13px;color:#9aa7ae;line-height:1.5}
+.ctlInfo .ctlSt{margin:0 0 10px}
+.ctlInfo .ordT{margin:0 0 2px}
+.ctlInfo details.ord{margin-top:0}
+/* V18.8: сноска версии интерфейса в самом низу главной страницы (по центру). */
+.uiVer{text-align:center;font-size:12px;color:#7b868d;margin:16px 0 10px}
+/* V17.9: сноски вместо скрытых тумблеров — тихие строки под блоком кнопок, не похожие на управление */
+.hidN{margin-top:10px;display:flex;flex-direction:column;gap:2px}.hidn{font-size:12px;color:#7e8b96;line-height:1.4}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}
+.srow+.srow{border-top:1px solid #2c353b}
+.srow .lb{font-size:15px}
+.sin{width:84px;min-height:44px;height:44px;border-radius:8px;border:2px solid #3a444b;background:#14181b;padding:0 8px;font-size:15px;text-align:right}
+.sin:focus{outline:none;border-color:#ffb020}
+.sbtn{min-height:44px;height:44px;padding:0 12px;border-radius:8px;border:2px solid #3a444b;background:#14181b;font-size:14px;cursor:pointer;white-space:nowrap}
+.sbtn.ok{border-color:#46d68c}
+details.sec{background:#1d2327;border-radius:10px;margin-top:10px;padding:2px 12px 6px}
+details.sec summary{cursor:pointer;font-size:15px;font-weight:600;color:#c3ccd1;list-style:none;padding:10px 0}
+details.sec summary::-webkit-details-marker{display:none}
+details.sec summary::before{content:"▸ ";color:#9aa7ae}
+details.sec[open] summary::before{content:"▾ "}
+details.sec[open] summary{color:#ffd27a}
+details.sec.sub{margin:8px 0 0;background:#181d20;border:1px solid #2c353b;padding:2px 10px 6px}
+details.sec.sub>summary{font-size:14px;padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.sec.sub>summary>span.t{flex:1}
+.sw-in-sum{flex:none}
+.m .lit{font-size:13px;color:#9aa7ae;line-height:1.1;margin-top:0}
+
+/* ---------- планшет и компьютер ---------- */
+.cols,.c1,.c2,.c3{display:contents}
+button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:2px}
+@media (hover:hover){.btn:hover{filter:brightness(1.2)}.tog:hover span{filter:brightness(1.15)}#gear:hover,#bell:hover{background:#2c353b}.modes button:hover:not(.on){color:#e8edf0}.link-btn:hover{color:#e8edf0}.sheet .row button:hover{filter:brightness(1.2)}}
+@media (min-width:700px){
+  body{padding:20px}
+  #app{width:100%;max-width:1240px;min-height:0;border-radius:18px;padding:22px 24px 26px;gap:16px}
+  .cols{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+  .c1,.c2,.c3{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .c3{grid-column:1/-1}
+  .metrics{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  .sheet{align-items:center;padding:24px 0}
+  .sheet .box{width:480px;border-radius:16px;margin:auto;padding:22px 22px 24px}
+  #toast{max-width:480px}
+}
+@media (min-width:1100px){
+  .cols{grid-template-columns:340px minmax(0,1fr) 380px}
+  .c3{grid-column:auto}
+  .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <div style="font-size:22px;font-weight:700">Генератор</div>
+    <div class="row" style="align-items:center;gap:10px">
+      <div id="link"><span class="tile" id="lnkT">…</span><span id="age" class="tile age" style="display:none"></span></div>
+      <button id="bell" aria-label="Уведомления">🔔</button>
+      <button id="gear" aria-label="Настройки подключения">⚙</button>
+    </div>
+  </div>
+  <div class="cols"><div class="c1">
+  <div class="row">
+    <div id="chRun" class="chip"><span class="dot"></span><span id="runTxt">—</span></div>
+    <div id="chAlarm" class="chip"><span class="dot"></span><span id="alarmTxt">Авария</span></div>
+  </div>
+  <div class="seg" id="seg"><div data-m="Stop">Stop</div><div data-m="Manual">Manual</div><div data-m="Auto">Auto</div></div>
+
+  <div class="h">Управление</div>
+  <div class="ctl">
+    <div class="sw"><div><div style="font-size:16px;font-weight:600">Зажигание</div><div class="unit">реле 2, вместо ключа</div><div class="unit" id="ignNote" style="color:#ffd27a"></div></div>
+      <button class="tog" id="tIgn" role="switch" aria-checked="false" aria-label="Зажигание"><span></span></button></div>
+    <div class="sw hide" id="swRem"><div><div style="font-size:16px;font-weight:600">Разрешение Remote</div><div class="unit">реле 1, вход Remote Control</div></div>
+      <button class="tog" id="tRem" role="switch" aria-checked="false" aria-label="Разрешение Remote"><span></span></button></div>
+    <div class="sw hide" id="htrRow"><div><div style="font-size:16px;font-weight:600">Подогрев двигателя</div><div class="unit">реле 3, подогреватель 220 В</div></div>
+      <button class="tog" id="htr" role="switch" aria-checked="false" aria-label="Подогрев двигателя"><span></span></button></div>
+    <div class="btns">
+      <button class="btn start" data-c="start">Start</button><button class="btn stop" data-c="stop">Stop</button>
+      <button class="btn" data-c="auto">Auto</button><button class="btn" data-c="manual">Manual</button>
+    </div>
+    <!-- V19.0.0 (п.10, уточнение по замечанию): «Управление» под одним заголовком, но из ДВУХ
+         ОТДЕЛЬНЫХ карточек .ctl: первая — тумблеры и кнопки двигателя, вторая — сноски, состояние
+         контроллера и порядок запуска (полоска-разделитель .ctlDiv убрана). V17.9: сноски вместо
+         скрытых тумблеров Remote/Подогрев — текущее состояние с пометкой «(авто)»; показываются,
+         когда тумблер скрыт И включена его сноска. -->
+  </div>
+  <div class="ctl ctlInfo">
+    <div class="hidN" id="hidN" style="display:none">
+      <div class="hidn" id="hidNR" style="display:none"></div>
+      <div class="hidn" id="hidNH" style="display:none"></div>
+    </div>
+    <!-- V18.5 (п.8): «Состояние контроллера» под карточкой управления — после сносок
+         «Remote: … (авто)» / «Подогрев двигателя: … (авто)» (порядок по запросу эксплуатации).
+         V18.8: общий вид с «Порядком запуска и остановки» (класс .ctlSt). V19.0.0 (п.1): строка
+         скрывается настройкой «Показывать состояние контроллера» (Настройки платы → Контроллер). -->
+    <div class="ctlSt" id="ctlStRow">Состояние контроллера: <b id="st">—</b></div>
+    <div class="ordT">Порядок запуска и остановки</div>
+    <details class="ord"><summary>Посмотреть</summary><div class="ordB">
+      <b>Запуск в РУЧНОМ режиме:</b><br>вкл Зажигание &gt; вкл Remote &gt; Manual &gt; Start<br><br>
+      <b>Запуск в АВТО режиме:</b><br>вкл Зажигание &gt; вкл Remote &gt; Auto<br><br>
+      <b>Стоп в ЛЮБОМ режиме:</b><br>Stop &gt; выкл Remote &gt; выкл Зажигание<br><br>
+      <b>ВАЖНО!</b><br>Не забывайте выдерживать паузу несколько секунд после каждой команды.
+    </div></details>
+  </div>
+
+  <div class="h">Городская сеть</div>
+  <div class="card" id="mains">
+    <div class="row" style="justify-content:space-between;align-items:center;padding:8px 0 4px">
+      <div class="chip" id="chMains" style="flex:none"><span class="dot"></span><span id="mainsTxt">—</span></div>
+      <span class="tag" id="mLoad"></span>
+    </div>
+    <div class="mph">
+      <div><div class="unit">L1</div><div class="big" data-k="mu1"></div></div>
+      <div><div class="unit">L2</div><div class="big" data-k="mu2"></div></div>
+      <div><div class="unit">L3</div><div class="big" data-k="mu3"></div></div>
+    </div>
+    <div style="border-top:1px solid #2c353b;padding-top:10px;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#9aa7ae"><span id="mll"></span><span id="mhz"></span></div>
+    <div class="tags" id="mTags" style="margin-top:8px;justify-content:flex-start"></div>
+  </div>
+  </div>
+  <div class="c2">
+  <div class="h">Сеть генератора</div>   <!-- V19.0.0 (п.9): было «Генератор, три фазы» -->
+  <div class="card" id="gen">
+    <div class="grid3 dim" style="font-size:12px;padding:6px 0"><span></span><span>Напряжение</span><span>Ток</span><span>Мощность</span></div>
+    <div class="grid3 ph"><b>L1</b><span class="big" data-k="u1"></span><span class="big" data-k="i1"></span><span class="big" data-k="w1"></span></div>
+    <div class="grid3 ph"><b>L2</b><span class="big" data-k="u2"></span><span class="big" data-k="i2"></span><span class="big" data-k="w2"></span></div>
+    <div class="grid3 ph"><b>L3</b><span class="big" data-k="u3"></span><span class="big" data-k="i3"></span><span class="big" data-k="w3"></span></div>
+    <div style="border-top:1px solid #2c353b;padding-top:10px;display:flex;justify-content:space-between;font-size:13px;color:#9aa7ae"><span id="ll"></span><span id="hz"></span></div>
+    <div style="display:flex;justify-content:space-between;margin-top:10px">
+      <div><div class="unit">Мощность</div><span style="font-size:24px;font-weight:700" id="p"></span></div>
+      <div><div class="unit">Полная</div><span style="font-size:24px;font-weight:700" id="s"></span></div>
+      <div><div class="unit">cos φ</div><span style="font-size:24px;font-weight:700" id="pf"></span></div>
+    </div>
+  </div>
+
+  <div class="h">Двигатель <span class="dim" id="engInfo" style="font-weight:400;font-size:12px"></span></div>
+  <div class="metrics" id="metrics"></div>
+
+  </div>
+  <div class="c3">
+  <div class="h">История запусков <span class="dim" style="font-weight:400">(последние <span id="histN">—</span>)</span></div>
+  <div class="card hist" id="hist"></div>
+  <!-- V15.9 (п.4): статистика запусков из истории — плитки в стиле блока «Двигатель». V16.2: аварийные остановы —
+       «X из Y» (количество аварий / число записей в истории), а не процент. Растущее число аварий — признак проблем с двигателем.
+       Очистка истории перенесена в Настройки платы → «История запусков»; последний запуск убран с главной (есть в истории). -->
+  <div class="metrics" id="runStats" style="margin-top:8px">
+   <div class="m"><div class="unit">Моточасы</div><div class="unit" style="font-size:10px;color:#6b757c;margin-top:-3px">(за период истории)</div><div><span class="v" id="statHours">—</span></div></div>
+   <div class="m"><div class="unit">Аварийных остановов</div><div><span class="v" id="statAlarm">—</span></div></div>
+   <div class="m"><div class="unit">Средняя длительность</div><div><span class="v" id="statAvg">—</span></div></div>
+  </div>
+  </div></div>
+</div>
+<!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
+<div class="uiVer">Версия интерфейса — 19.0.1</div>
+<div id="toast"></div>
+<!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
+<div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
+
+<div class="sheet" id="cfg"><div class="box">
+  <h3>Настройки</h3>
+  <!-- V16.2: «Подключение к брокеру MQTT» — первым вложенным в «Настройки платы» (переносится туда в buildSettings через #mqttStore). -->
+  <div id="mqttStore" style="display:none">
+   <details class="sec sub">
+    <summary><span class="t">Подключение к брокеру MQTT</span></summary>
+    <p style="margin:8px 0 4px;font-size:13px;color:#9aa7ae">Данные подключения хранятся только в этом приложении. Остальные настройки хранятся на плате.</p>
+    <label class="f" for="cHost">Адрес брокера</label><input class="in" id="cHost" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="f" for="cPort">Порт WebSocket</label><input class="in" id="cPort" inputmode="numeric" autocomplete="off">
+    <label class="f" for="cPath">Путь</label><input class="in" id="cPath" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="f" for="cUser">Логин</label><input class="in" id="cUser" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <label class="f" for="cPass">Пароль</label><input class="in" id="cPass" type="password" autocomplete="current-password">
+    <label class="f" for="cPref">Префикс топиков</label><input class="in" id="cPref" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="chk"><input type="checkbox" id="cSsl"> Защищённое соединение (wss)</label>
+    <p style="margin:12px 0 4px;font-size:12px">Если соединение не поднимается: проверьте порт WebSocket в кабинете брокера, переключите wss, попробуйте путь «/» вместо «/mqtt».</p>
+    <button class="btn" id="cYes" style="width:100%;margin-top:6px;height:46px;font-size:15px">Сохранить подключение</button>
+   </details>
+  </div>
+  <div id="setBox"></div>
+  <details class="sec" id="diagSec">
+    <summary>Диагностика и прошивка</summary>
+   <details class="sec sub">
+    <summary><span class="t">Прошивка платы</span></summary>
+    <div class="unit" style="margin-top:8px">Версия прошивки</div>
+    <div id="fwRel" style="font-size:20px;font-weight:700;margin-top:2px">—</div>
+    <div class="unit" id="fwEsp" style="margin-top:2px;word-break:break-word"></div>
+    <div class="unit" style="margin-top:8px">Статус последнего обновления</div>
+    <div id="otaStatus" style="font-size:13px;margin-top:2px;word-break:break-word">—</div>
+    <div class="unit" style="margin-top:8px">Обновить прошивку можно на странице платы <a href="http://genset.local/" target="_blank" rel="noopener" style="color:#ffd27a">http://genset.local/</a> (в локальной сети): ⚙, блок «Прошивка платы».</div>
+    <!-- V15.9 (п.22, добавлено в панель V15.10): cloud OTA по MQTT — обновление прошивки без поездки к плате.
+         Плата проверяет preconditions (двигатель остановлен, MQTT жив, батарея ≥11 В, URL HTTPS) и скачивает прошивку. -->
+    <div class="unit" style="margin-top:12px;padding-top:10px;border-top:1px solid #2a3138">Обновление по интернету (cloud OTA)</div>
+    <div class="unit" style="margin-top:4px">Опубликуйте ссылку на файл <code>firmware.ota.bin</code> по HTTPS — плата проверит условия (двигатель остановлен, MQTT жив, батарея ≥11 В) и скачает прошивку. После записи — перезагрузка. Для проверки целостности обязателен MD5: укажите его в поле ниже или положите <code>firmware.ota.bin.md5</code> рядом с прошивкой.</div>
+    <div class="unit" style="margin-top:4px">GitHub (V18.8): подходит ссылка на файл в Releases (<code>github.com/…/releases/download/…</code>) или прямая raw-ссылка (<code>raw.githubusercontent.com/…</code> — кнопка Raw на странице файла). Ссылку на страницу файла (<code>github.com/…/blob/…</code>) панель сама преобразует в raw. Рядом с прошивкой в репозитории должен лежать <code>firmware.ota.bin.md5</code> (32 hex строчными) — автогенерация: папка <code>09_GitHub_OTA</code>.</div>
+    <input class="in" id="otaUrlInp" inputmode="url" autocomplete="off" placeholder="https://…/firmware.ota.bin" style="margin-top:8px">
+    <input class="in" id="otaMd5Inp" autocomplete="off" placeholder="MD5 прошивки (32 hex) — необязательно" style="margin-top:6px" maxlength="32">
+    <div class="unit" style="margin-top:4px">Если указать MD5 — плата возьмёт его из поля (sidecar-файл <code>.md5</code> на сервере не нужен; регистр в поле не важен — панель приведёт к строчным). Если оставить пустым — плата попробует скачать <code>URL+.md5</code>: положите рядом с прошивкой файл, где первыми 32 байтами идёт хэш СТРОЧНЫМИ буквами (сверка в прошивке регистрозависимая; перенос строки в конце файла допустим).</div>
+    <div class="row" style="margin-top:8px"><button id="otaUrlGo" class="go">Отправить на плату</button></div>
+    <div class="unit" id="otaUrlSt" style="margin-top:6px;min-height:16px"></div>
+   </details>
+   <details class="sec sub">
+    <summary><span class="t">Диагностика подключения</span></summary>
+    <pre id="diag" style="margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#9aa7ae;font-family:inherit"></pre>
+   </details>
+   <details class="sec sub">
+    <summary><span class="t">Диагностика платы</span></summary>
+    <div class="unit" style="margin-top:8px">Что делает плата (собирает прошивка раз в 10 с)</div>
+    <pre id="boardLogic" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:13px;color:#e8edf0;font-family:inherit">—</pre>
+    <div class="unit" style="margin-top:10px">Проблемы</div>
+    <pre id="boardErr" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:13px;color:#ffb020;font-family:inherit">—</pre>
+    <div class="unit" style="margin-top:10px">Состояние (собирает страница из показателей платы)</div>
+    <pre id="boardState" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:13px;color:#9aa7ae;font-family:inherit">—</pre>
+    <!-- V15.9 (п.1, добавлено в панель V15.10): самотестирование при загрузке — результат script:selftest. -->
+    <div class="unit" style="margin-top:10px">Самотестирование при загрузке (Modbus, Ethernet, SNTP — проверяет плата через 10 с после старта)</div>
+    <pre id="bootStatus" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:13px;color:#8ff0be;font-family:inherit">—</pre>
+    <!-- V15.9 (п.3, добавлено в панель V15.10): телеметрия самой платы. Без неё нельзя понять bootloop, утечку памяти, износ flash, перегрев. -->
+    <div class="unit" style="margin-top:10px">Телеметрия платы</div>
+    <div id="boardTelemetry" style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;margin-top:4px;font-size:13px;color:#9aa7ae">
+     <div>Аптайм: <span id="tlUptime" style="color:#e8edf0">—</span></div>
+     <div>Загрузок: <span id="tlBootCount" style="color:#e8edf0">—</span></div>
+     <div>Свободно памяти: <span id="tlFreeHeap" style="color:#e8edf0">—</span></div>
+     <div>Минимум памяти: <span id="tlMinHeap" style="color:#e8edf0">—</span></div>
+     <div>Причина сброса: <span id="tlResetReason" style="color:#e8edf0">—</span></div>
+     <div>Температура CPU: <span id="tlCpuTemp" style="color:#e8edf0">—</span></div>
+    </div>
+    <!-- V16.5: кнопка ручного рестарта платы — publish в button/restart_board/command. -->
+    <div class="row" style="margin-top:10px"><button id="boardRestartBtn" class="btn" style="width:100%;height:46px;font-size:15px;color:#ffb0a8">Перезагрузка платы</button></div>
+    <div class="unit" id="boardRestartHint" style="margin-top:4px">Рестарт платы: связь прервётся на ~30 с. Не нажимайте при работающем двигателе — реле зажигания/Remote сбросятся. Причина появится в журнале (reset_reason = «программный сброс»).</div>
+    <!-- V16.5: журнал событий платы — персистентный во flash (32×128), переживает перезагрузку. Выгрузка по MQTT в text_sensor/board_event_log по запросу. -->
+    <div class="unit" style="margin-top:10px">Журнал платы (загрузки, пуск/стоп, аварии, команды, OTA, сеть — хранится во flash, переживает ребут, ~32 записей; <span id="boardLogSize">—</span>)</div>
+    <pre id="boardEventLog" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#c7d0d6;font-family:inherit;background:#141a1e;border:1px solid #2a3138;border-radius:6px;padding:8px;max-height:240px;overflow-y:auto">—</pre>
+    <button class="btn" id="boardLogDl" style="width:100%;margin-top:8px;height:46px;font-size:15px">Скачать журнал платы</button>
+    <div class="row" style="margin-top:8px"><button id="boardLogRefresh">Обновить</button><button id="boardLogClr">Очистить журнал</button></div>
+    <div class="unit" id="boardLogHint" style="margin-top:4px">Журнал хранится во flash и переживает перезагрузку платы. Нажмите «Скачать», чтобы выгрузить последние ~32 записи.</div>
+    <div class="unit" style="margin-top:10px">Лог действий платы (страница записывает изменения состояний; хранится на этом устройстве, продолжается после перезагрузки страницы)</div>
+    <pre id="blog" style="margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#c7d0d6;font-family:inherit;background:#141a1e;border:1px solid #2a3138;border-radius:6px;padding:8px;max-height:180px;overflow-y:auto">—</pre>
+    <label class="f" for="blogShow">Записей в окне (видно последних)</label><input class="in" id="blogShow" inputmode="numeric" autocomplete="off" value="50">
+    <label class="f" for="blogKeep">Записей в буфере (память прокрутки, в файл попадают все)</label><input class="in" id="blogKeep" inputmode="numeric" autocomplete="off" value="300">
+    <div class="row" style="margin-top:8px"><button id="blogDl">Скачать лог</button><button id="blogClr" class="link-btn">Очистить лог</button></div>
+   </details>
+  </details>
+  <div id="dumpStore" style="display:none">   <!-- V13.4: «Резервная копия данных» переносится в раздел «Настройки платы» при открытии настроек (buildSettings), см. data-sec -->
+   <details class="sec sub">
+    <summary><span class="t">Резервная копия данных</span></summary>
+    <div class="unit" style="margin-top:8px">Полный дамп данных и настроек платы: история запусков, счётчики, интервалы опроса, уведомления. Скачайте как файл перед прошивкой — и загрузите обратно, если данные пропадут.</div>
+    <button class="btn" id="dumpDl" style="width:100%;margin-top:12px;height:46px;font-size:15px">Скачать дамп…</button>
+    <button class="btn" id="dumpUl" style="width:100%;margin-top:8px;height:46px;font-size:15px">Загрузить дамп…</button>
+    <input type="file" id="dumpFile" accept=".json,application/json" class="in" style="display:none">
+    <pre id="dumpLog" style="margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:#9aa7ae;font-family:inherit"></pre>
+   </details>
+  </div>
+  <div class="row" style="margin-top:16px"><button id="cNo">Закрыть</button></div>
+</div></div>
+
+
+<div class="sheet" id="ntf"><div class="box">
+  <h3>Уведомления в мессенджер</h3>
+  <div class="sw"><div><div class="nt">Авария</div><div class="unit">аварийная остановка, предупреждение, аварийный останов</div></div><button class="tog" data-n="alarm" role="switch" aria-checked="false" aria-label="Авария"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Отключение ЭЭ</div><div class="unit">пропадание или неисправность городской сети</div></div><button class="tog" data-n="mains_off" role="switch" aria-checked="false" aria-label="Отключение ЭЭ"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Восстановление ЭЭ</div><div class="unit">городская сеть снова в норме</div></div><button class="tog" data-n="mains_on" role="switch" aria-checked="false" aria-label="Восстановление ЭЭ"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Пуск двигателя</div><div class="unit">с указанием, как запущен</div></div><button class="tog" data-n="start" role="switch" aria-checked="false" aria-label="Пуск двигателя"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Остановка двигателя</div><div class="unit">с длительностью работы</div></div><button class="tog" data-n="stop" role="switch" aria-checked="false" aria-label="Остановка двигателя"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Переключение режима</div><div class="unit">Stop, Manual, Auto</div></div><button class="tog" data-n="mode" role="switch" aria-checked="false" aria-label="Переключение режима"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Новая запись в истории запусков</div><div class="unit">со всеми параметрами запуска и двигателя</div></div><button class="tog" data-n="history" role="switch" aria-checked="false" aria-label="Новая запись в истории запусков"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Отключение зажигания по бездействию</div><div class="unit">журнал платы пишется всегда; в мессенджер — по этому тумблеру (V18.5)</div></div><button class="tog" data-n="ign_idle" role="switch" aria-checked="false" aria-label="Отключение зажигания по бездействию"><span></span></button></div>
+  <div class="unit" style="margin-top:12px">Каждое уведомление начинается со строки «Время: ДД.мм.гггг — чч:мм» — момент фиксации события платой. Если брокер недоступен, уведомление не теряется: плата хранит последние 5 и отправляет их, как только связь восстановится (при перезагрузке платы пул очищается).</div>
+  <button class="btn" id="ntfTest" style="width:100%;margin-top:12px;height:46px;font-size:15px">Отправить тестовое уведомление</button>
+  <div class="unit" id="ntfNote" style="margin:10px 0 14px;min-height:16px"></div>
+  <div class="row"><button id="ntfClose">Закрыть</button></div>
+</div></div>
+
+<div class="sheet" id="pin"><div class="box">
+  <h3 id="pinT">Введите пароль</h3>
+  <p>Пароль запрашивается каждый раз и нигде не сохраняется.</p>
+  <input class="in" id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:8px">
+  <div class="unit" id="pinErr" style="min-height:18px;margin:8px 0 12px;color:#ffb0a8"></div>
+  <div class="row"><button id="pinNo">Отмена</button><button id="pinOk" class="go">Войти</button></div>
+</div></div>
+
+<div class="sheet" id="sheet"><div class="box"><h3 id="shT"></h3><p id="shP"></p><div class="row"><button id="shNo">Отмена</button><button id="shYes" class="go">Подтвердить</button></div></div></div>
+
+<!-- V16: редактор истории запусков — модальное окно. Грузит дамп, правит массивы истории,
+     сохраняет на плату через restore_global (после записи прошивка сама вызывает publish_history). -->
+<div class="sheet" id="histEdit"><div class="box" style="max-height:92vh;overflow:auto">
+  <h3>Редактор истории запусков</h3>
+  <div class="unit" id="histEditStatus" style="margin:4px 0 8px"></div>
+  <div id="histEditRows" style="display:flex;flex-direction:column"></div>
+  <div class="row" style="margin-top:10px"><button id="histEditAdd">Добавить запись</button><button id="histEditSave" class="go">Сохранить на плату</button></div>
+  <div class="row" style="margin-top:8px"><button id="histEditClose">Закрыть</button></div>
+</div></div>
+
+<!-- V16.1: popup редактирования одной записи истории — открывается иконкой ✎ в компактной строке.
+     Второй уровень поверх редактора списка; поля те же, что и раньше, но по одной записи. -->
+<div class="sheet" id="histRecEdit"><div class="box" style="max-height:92vh;overflow:auto">
+  <h3 id="histRecTitle">Запись истории</h3>
+  <div id="histRecFields" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>
+  <div class="row" style="margin-top:12px"><button id="histRecCancel">Отмена</button><button id="histRecOk" class="go">Сохранить</button></div>
+</div></div>
+
+<script>
+(function(){
+'use strict';
+function $(i){return document.getElementById(i)}
+
+/* ---------- настройки подключения (только интернет-панель) ---------- */
+/* V15.9 (п.15): UUID устройства — чтобы различать в логе, с какого телефона пришла команда.
+   Генерируется один раз, хранится в localStorage. Не передаётся на плату (плата логирует только
+   свои действия), но пишется в локальный blogPush — пользователь видит «[a3f2] Start нажат».
+   Доступен в обоих режимах (NET и LOCAL), чтобы лог был единым. */
+var UUID_KEY='genset_uuid';
+function getUuid(){
+  try{var u=localStorage.getItem(UUID_KEY);if(u&&u.length===8)return u}catch(e){}
+  var u='';var chars='0123456789abcdef';
+  for(var i=0;i<8;i++)u+=chars[Math.floor(Math.random()*16)];
+  try{localStorage.setItem(UUID_KEY,u)}catch(e){}
+  return u;
+}
+var UUID=getUuid();
+
+var DEF={host:'m4.wqtt.ru',port:'16795',path:'/mqtt',user:'',pass:'',prefix:'genset',ssl:true};
+var KEY='genset_panel_cfg',mem=null;
+function loadCfg(){
+  var c={},k;
+  try{var s=localStorage.getItem(KEY);if(s){c=JSON.parse(s);loadCfg.had=true}}catch(e){if(mem){c=mem;loadCfg.had=true}}
+  var r={};for(k in DEF)r[k]=(c[k]===undefined?DEF[k]:c[k]);
+  return r;
+}
+function saveCfg(c){mem=c;try{localStorage.setItem(KEY,JSON.stringify(c))}catch(e){}}
+var cfg=loadCfg();
+var HOW='через интернет';
+
+/* ---------- MQTT 3.1.1 поверх WebSocket (без внешних библиотек) ---------- */
+var enc=new TextEncoder(),dec=new TextDecoder('utf-8');
+function str(s){var b=enc.encode(s);var o=new Uint8Array(2+b.length);o[0]=b.length>>8;o[1]=b.length&255;o.set(b,2);return o}
+function cat(a){var n=0,i;for(i=0;i<a.length;i++)n+=a[i].length;var o=new Uint8Array(n),p=0;for(i=0;i<a.length;i++){o.set(a[i],p);p+=a[i].length}return o}
+function remLen(n){var o=[];do{var b=n%128;n=Math.floor(n/128);if(n>0)b|=128;o.push(b)}while(n>0);return new Uint8Array(o)}
+function pkt(first,body){return cat([new Uint8Array([first]),remLen(body.length),body])}
+
+var C={ws:null,open:false,rx:new Uint8Array(0),pid:1,ping:null,lastRx:0,retry:null,delay:2000,stop:true,onState:null,onMsg:null,
+       pending:{},   /* V15.9 (п.12): packet_id -> {topic,payload,ts,retry,cb_ok,cb_fail} — ждём PUBACK для QoS 1 */
+       seq:0};       /* V15.9 (п.12): монотонный счётчик команд — для сопоставления с подтверждением по состоянию */
+function mqttSend(b){if(C.ws&&C.ws.readyState===1)C.ws.send(b)}
+function mqttConnect(){
+  mqttClose(true);C.stop=false;
+  var url=(cfg.ssl?'wss':'ws')+'://'+cfg.host+':'+cfg.port+(cfg.path.charAt(0)==='/'?cfg.path:'/'+cfg.path);
+  var ws;
+  try{ws=new WebSocket(url,['mqtt'])}catch(e){C.onState('err','неверные настройки подключения');return}
+  C.ws=ws;ws.binaryType='arraybuffer';C.open=false;C.rx=new Uint8Array(0);
+  C.onState('wait','подключение к брокеру…');
+  ws.onopen=function(){
+    var flags=2,pl=[str('gw-'+Math.random().toString(16).slice(2,10))];
+    if(cfg.user){flags|=128;pl.push(str(cfg.user));if(cfg.pass){flags|=64;pl.push(str(cfg.pass))}}
+    var vh=cat([new Uint8Array([0,4,77,81,84,84,4,flags,0,30])]);
+    mqttSend(pkt(0x10,cat([vh].concat(pl))));
+  };
+  ws.onmessage=function(ev){C.lastRx=Date.now();feed(new Uint8Array(ev.data))};
+  ws.onclose=function(){
+    if(C.ws!==ws)return;
+    var was=C.open;C.open=false;clearInterval(C.ping);C.ping=null;C.ws=null;
+    if(C.stop)return;
+    C.onState('err',was?'связь с брокером потеряна':'нет соединения с брокером');
+    C.retry=setTimeout(mqttConnect,C.delay);C.delay=Math.min(C.delay*2,30000);
+  };
+  ws.onerror=function(){};
+}
+function mqttClose(silent){
+  clearTimeout(C.retry);clearInterval(C.ping);C.ping=null;clearInterval(C.retryT);C.retryT=null;C.pending={};   /* V15.9 (п.12): чистим retry-таймер и pending */
+  if(C.ws){var w=C.ws;C.ws=null;C.open=false;try{w.close()}catch(e){}}
+  if(!silent)C.stop=true;
+}
+function feed(buf){
+  C.rx=cat([C.rx,buf]);
+  while(C.rx.length>=2){
+    var i=1,mult=1,len=0,b;
+    do{if(i>=C.rx.length)return;b=C.rx[i++];len+=(b&127)*mult;mult*=128}while((b&128)&&i<5);
+    if(C.rx.length<i+len)return;
+    var body=C.rx.subarray(i,i+len),first=C.rx[0];
+    C.rx=C.rx.subarray(i+len);
+    handle(first,body);
+  }
+}
+function handle(first,body){
+  var type=first>>4;
+  if(type===2){
+    var rc=body[1];
+    if(rc===0){
+      C.open=true;C.delay=2000;C.lastRx=Date.now();
+      /* V14.0: при переподключении брокер доставляет retained-сообщения от прошлого сеанса. Раньше они
+         заполняли V, ctlFresh срабатывал от retained text_sensor/status — панель «оживала» по данным
+         мёртвой платы. Теперь V очищаем на CONNACK (как на LOCAL), ctlFresh и lastHbMs сбрасываем.
+         Heartbeat плата публикует retain:false — он придёт только если плата реально отвечает, поэтому
+         retained status_text сам по себе ctlFresh уже не поднимет. */
+      V={};ctlFresh=false;prevIgn=null;lastHbMs=0;C.pending={};   /* V15.9 (п.12): сброс pending при переподключении */
+      var p=cfg.prefix,f=[p+'/sensor/+/state',p+'/binary_sensor/+/state',p+'/text_sensor/+/state',p+'/switch/+/state',p+'/number/+/state',p+'/select/+/state',p+'/status'];
+      var parts=[new Uint8Array([C.pid>>8,C.pid&255])];C.pid=C.pid%65535+1;
+      f.forEach(function(t){parts.push(str(t));parts.push(new Uint8Array([0]))});
+      mqttSend(pkt(0x82,cat(parts)));
+      C.ping=setInterval(function(){
+        if(Date.now()-C.lastRx>50000){try{C.ws.close()}catch(e){}return}
+        mqttSend(new Uint8Array([0xC0,0]));
+      },15000);
+      /* V15.9 (п.12): отдельный таймер для ретраев QoS-1 пакетов. PUBACK не пришёл за 5 с — повторяем
+         (до 3 раз), потом cb_fail. Брокер мог потерять пакет, или соединение моргнуло. */
+      C.retryT=setInterval(function(){
+        var now=Date.now();
+        for(var pidk in C.pending){
+          var p=C.pending[pidk];
+          if(now-p.ts<5000)continue;
+          if(p.retry>=3){delete C.pending[pidk];if(p.cb_fail)p.cb_fail(new Error('нет подтверждения PUBACK за 3 попытки'));continue}
+          p.retry++;p.ts=now;
+          mqttSend(pkt(0x32,cat([str(p.topic),new Uint8Array([pidk>>8,pidk&255]),enc.encode(p.payload)])));   /* V15.9: topic перед pid */
+        }
+      },2000);
+      C.onState('ok','');
+    }else{
+      C.stop=true;
+      C.onState('auth',rc===4||rc===5?'неверный логин или пароль брокера':'брокер отклонил подключение (код '+rc+')');
+      try{C.ws.close()}catch(e){}
+    }
+  }else if(type===3){
+    var qos=(first>>1)&3,tl=(body[0]<<8)|body[1],o=2+tl;
+    var topic=dec.decode(body.subarray(2,o));
+    if(qos>0){var id=[body[o],body[o+1]];o+=2;if(qos===1)mqttSend(new Uint8Array([0x40,2,id[0],id[1]]))}
+    C.onMsg(topic,dec.decode(body.subarray(o)));
+  }else if(type===4){
+    /* V15.9 (п.12): PUBACK — брокер подтвердил получение QoS-1 пакета. packet_id в body[0..1].
+       Вызываем cb_ok, удаляем из pending. Это значит «брокер получил», но НЕ «плата выполнила» —
+       подтверждение выполнения ждём отдельно по изменению состояния (см. sendTracked). */
+    var pidk=(body[0]<<8)|body[1];
+    var p=C.pending[pidk];
+    if(p){delete C.pending[pidk];if(p.cb_ok)p.cb_ok()}
+  }
+}
+/* V15.9 (п.12): публикация с QoS 1 (PUBACK). first=0x32 (PUBLISH, QoS1, no retain).
+   cb_ok — брокер подтвердил (PUBACK пришёл). cb_fail — нет подтверждения за 3 ретрая (~15 с).
+   Возвращает pid, чтобы sendTracked мог связать подтверждение состояния с этой публикацией. */
+function mqttPublishQos1(topic,payload,cb_ok,cb_fail){
+  if(!C.open){if(cb_fail)cb_fail(new Error('нет соединения с брокером'));return 0}
+  var pid=C.pid;C.pid=C.pid%65535+1;
+  /* V15.9 (п.12): MQTT PUBLISH QoS 1: fixed=0x32, body = topic_len(2)+topic+packet_id(2)+payload.
+     Порядок важен: topic ПЕРЕД packet_id (спецификация MQTT 3.1.1). Раньше packet_id шёл первым —
+     брокер парсил topic_len из packet_id, получал мусор. */
+  var msg=pkt(0x32,cat([str(topic),new Uint8Array([pid>>8,pid&255]),enc.encode(payload)]));
+  C.pending[pid]={topic:topic,payload:payload,ts:Date.now(),retry:0,cb_ok:cb_ok,cb_fail:cb_fail};
+  mqttSend(msg);
+  return pid;
+}
+function mqttPublish(topic,payload){
+  if(!C.open)return false;
+  mqttSend(pkt(0x30,cat([str(topic),enc.encode(payload)])));
+  return true;
+}
+/* V15.9 (п.12): подтверждение по изменению состояния. sendTracked — только NET (использует cfg.prefix
+   и mqttPublishQos1). TRACKED и checkTracked — общие для NET/LOCAL (noteFeed вызывает checkTracked
+   в обоих режимах), они вынесены после закрывающей директивы ниже. */
+/* V18.2: 8-й аргумент busyTxt — подпись оверлея «команда выполняется». После постановки записи в
+   TRACKED сразу проверяем watchKey: если состояние уже совпало (устаревшее/retained значение) —
+   оверлей и «выполнено» закрываются мгновенно, а не по таймауту. */
+function sendTracked(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt){
+  blogPush('['+UUID+'] команда: '+sub+' = '+payload+' (жду подтверждения '+watchKey+'='+wantValue+')');   /* V15.9 (п.15) */
+  var fullTopic=cfg.prefix+'/'+sub;
+  var tmo=timeoutS||15;
+  var rec={key:watchKey,want:wantValue,doneMsg:doneMsg,ts:Date.now(),tmo:tmo*1000,done:false};
+  TRACKED.push(rec);
+  if(busyTxt){busyShow(busyTxt,'',rec);checkTracked(watchKey)}
+  mqttPublishQos1(fullTopic,payload,
+    function(){ /* PUBACK — брокер получил, ждём выполнения платой */
+      toast(okMsg);
+    },
+    function(e){ /* нет PUBACK — брокер не получил */
+      toast('Команда не отправлена: '+(e&&e.message?e.message:'нет связи с брокером'));
+      rec.done=true;
+      if(BUSY.rec===rec)busyHide();
+    }
+  );
+}
+var DBG={mMsgs:0};
+
+/* V15.9 (п.12): TRACKED и checkTracked — общие для NET и LOCAL. noteFeed вызывает checkTracked
+   при каждом обновлении V; если ждём подтверждения команды по этому ключу и значение совпало —
+   показываем toast «выполнено». В LOCAL sendTrackedLocal добавляет записи в TRACKED, в NET — sendTracked. */
+var TRACKED=[];
+/* V18.2: POLL_DONE — терминальные значения text_sensor/poll_status, на которых закрывается оверлей
+   «Опросить сейчас»: опрос завершён (обе формы — с оставленным зажиганием тоже), прерван, пропущен,
+   контроллер не ответил. Незавершённые строки: «опрос: включаю зажигание», «опрос: читаю данные
+   контроллера», «следующий опрос через …», «выключен» — под них оверлей не закрывается. */
+var POLL_DONE=/^(опрос завершён|опрос прерван|пропуск|опрос: контроллер не ответил)/;
+function checkTracked(key){
+  for(var i=TRACKED.length-1;i>=0;i--){
+    var r=TRACKED[i];
+    if(r.done){TRACKED.splice(i,1);continue}
+    /* V18.2: обычная запись ждёт точного значения r.want; запись опроса (r.poll) — любое
+       терминальное значение poll_status (POLL_DONE). */
+    if(r.key===key&&((!r.poll&&V[key]===r.want)||(r.poll&&POLL_DONE.test(String(V[key]||''))))){
+      r.done=true;
+      if(r.poll){if(BUSY.rec===r)busyHide();toast('Опрос: '+V[key])}   /* V18.2: двойное «Опросить сейчас» — закрыть оверлей только своей записи */
+      else if(r.doneMsg)toast(r.doneMsg);
+      if(BUSY.rec===r)busyHide();
+      TRACKED.splice(i,1);
+    }
+  }
+}
+/* V18.3: единая отправка тумблера настроек (строки t:'sw' в SETUP) с ожиданием подтверждения
+   платой по состоянию switch/<k>=want. Раньше тумблер уходил QoS 0 «в пустоту»: если плата ещё
+   на старой прошивке и сущности нет (раздел «Управление Зажиганием» до обновления платы) или
+   команда потерялась, страница молчала — тумблер выглядел «не работающим». Теперь подтверждение:
+   плата опубликовала состояние — toast «включено/выключено»; нет за 15 с — «Команда могла не
+   дойти…». На NET отправка стала QoS 1 (PUBACK). busyTxt нет: тумблер настроек подтверждается
+   за секунды, оверлей только мигал бы. */
+function sendSw(k,want,okMsg){sendTracked('switch/'+k+'/command',want,okMsg,'switch/'+k,want,okMsg,15)}
+
+
+/* ---------- состояние ---------- */
+var OTA={busy:false,wait:false,sent:false,dropped:false,old:'',t:null,nr:null,stall:null};
+var STALL_MS=25000,NOREBOOT_MS=35000;
+/* V14.0: ctlFresh теперь зависит от живого heartbeat, а не от retained status_text. lastHbMs — время последней
+   свежей публикации heartbeat (или sensor/last_data_time как запасной источник для LOCAL, где heartbeat не используется).
+   HB_MAX_AGE = 30 c: если heartbeat старше — плата не отвечает, ctlFresh=false, retained данные контроллера
+   не показываются. Это закрывает баг V13.4: retained status_text от прошлого сеанса «оживлял» панель. */
+var V={},conn={s:'wait',t:'подключение…'},ctlFresh=false,prevIgn=null,lastHbMs=0;
+var HB_MAX_AGE=30000;   /* V14.0: heartbeat свежий, если он пришёл за последние 30 с */
+function g(k){return V[k]}
+function gTxt(k){return g('text_sensor/'+k)||g('sensor/'+k)}   /* V13.3..V13.4: текстовые сущности на части прошивок/брокеров идут как sensor/<k>, а не text_sensor/<k> — читаем оба домена. V13.4: gTxt теперь для ВСЕХ text_sensor-ов (run_history, last_run, status, board_logic, board_problems, ignition_note, last_data_time, poll_status), не только data_dump/link/local_ip/firmware_* — иначе история пусков не отображалась, хотя расход топлива (sensor/fuel_rate) считался */
+function fmtAge(s){                              /* V16.3: возраст данных в человекочитаемом виде: «12 с назад» / «5 мин назад» / «1 ч 30 мин назад» */
+  if(s==null||!isFinite(s)||s<0) return '—';
+  s=Math.floor(s);
+  if(s<60) return s+' с назад';
+  if(s<3600) return Math.round(s/60)+' мин назад';
+  var h=Math.floor(s/3600),m=Math.floor((s%3600)/60);
+  return h+' ч '+m+' мин назад';
+}
+function noteFeed(key){
+  /* V15.9 (п.12): проверяем TRACKED-команды — если ждём подтверждения по этому ключу и значение
+     совпало с ожидаемым — показываем toast «выполнено». */
+  checkTracked(key);
+  /* V18.2: живая подпись под спиннером оверлея. Фаза опроса — poll_status; у остальных команд
+     (Start/Stop/зажигание/режимы) — статус контроллера (прогрев, охлаждение и т.п.).
+     Во время ожидания рестарта подпись не трогаем (там BUSY.iv, своего текста нет). */
+  if(key==='text_sensor/poll_status'||key==='sensor/poll_status'){if(BUSY.rec&&BUSY.rec.poll)busySub(String(V[key]||''))}
+  else if((key==='text_sensor/status'||key==='sensor/status')&&BUSY.rec&&!BUSY.rec.poll){var sv=V[key];if(sv&&sv!=='нет данных')busySub('Контроллер: '+sv)}
+  if(key==='switch/ignition'){var nv=V[key];if(prevIgn==='OFF'&&nv==='ON')ctlFresh=false;if(nv==='ON'||nv==='OFF')prevIgn=nv}
+  else if(key==='text_sensor/status'||key==='sensor/status'){
+    var v=V[key];
+    /* V14.0: ctlFresh поднимается только свежим status_text при живом heartbeat (boardAlive()).
+       На NET retained status от прошлого сеанса boardAlive()=false (heartbeat ещё не пришёл) ->
+       ctlFresh не поднимется, retained данные контроллера не показываются. На LOCAL boardAlive()=L.up,
+       свежий status_text сразу поднимает ctlFresh. Сброс ctlFresh оставляем на переходе OFF→ON. */
+    if(prevIgn==='OFF'&&V['switch/ignition']==='ON')ctlFresh=false;
+    if(v&&v!=='нет данных'&&boardAlive())ctlFresh=true;
+  }
+  else if(key==='text_sensor/heartbeat'||key==='sensor/heartbeat'){
+    /* V14.0: живой сигнал от платы (retain:false). Любое свежее значение heartbeat = плата отвечает.
+       lastHbMs обновляем здесь; ctlFresh пересчитывается в boardAlive() при каждом render. */
+    var hb=V[key];
+    if(hb!==undefined&&hb!==null&&hb!==''){lastHbMs=Date.now()}
+  }
+}
+/* V14.0: плата жива, если за последние HB_MAX_AGE пришёл heartbeat. На LOCAL heartbeat не используется,
+   но SSE сам даёт свежесть (L.lastRx обновляется на каждое событие); там boardAlive()=true при L.up.
+   ctlFresh = boardAlive() И нет явного сброса (переход зажигания OFF→ON, после которого ждём свежий
+   status_text). Свежий status_text снова поднимает ctlFresh только если boardAlive()=true. */
+function boardAlive(){
+  if(!C.open)return false;
+  return lastHbMs>0&&(Date.now()-lastHbMs)<HB_MAX_AGE;
+}
+function ctlFreshNow(){
+  if(!boardAlive())return false;
+  if(ctlFresh===false)return false;   /* явный сброс (переход зажигания) — ждём свежего status_text */
+  return true;
+}
+function num(k){var v=parseFloat(V[k]);return isFinite(v)?v:null}
+function fmt(k,d){var v=num(k);return v===null?'—':v.toFixed(d).replace('.',',')}
+function T(s){var e=document.createElement('div');e.textContent=s;return e.firstChild}
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function fwId(){return (gTxt('firmware_release')||'')+'|'+(gTxt('firmware_version')||'')}
+function transport(){return C.open?'net':null}
+C.onMsg=function(topic,payload){
+  DBG.mMsgs++;
+  var p=cfg.prefix+'/';
+  if(topic.indexOf(p)!==0)return;
+  var rest=topic.slice(p.length),seg=rest.split('/');
+  if(rest==='status')V.status=payload;
+  else if(seg.length===3&&seg[2]==='state'){V[seg[0]+'/'+seg[1]]=payload;noteFeed(seg[0]+'/'+seg[1])}
+  else return;
+  /* V14.0: ctlFresh теперь поднимается внутри noteFeed (для обеих сторон NET/LOCAL) при условии boardAlive().
+     На NET retained status от прошлого сеанса boardAlive()=false (heartbeat ещё не пришёл) -> ctlFresh не
+     поднимется. На LOCAL boardAlive()=L.up, свежий status_text сразу поднимает ctlFresh. */
+  schedule();
+};
+C.onState=function(s,t){conn={s:s,t:t};if(s!=='ok')V={};schedule()};
+function startNet(){V={};conn={s:'wait',t:'подключение к брокеру…'};lastHbMs=0;mqttConnect();render()}
+
+/* ---------- отрисовка ---------- */
+var MET=[
+ /* название, ключ, знаков, единица, полоса, цвет, 1 = «последнее известное» (остаётся, когда зажигание выключено) */
+ ['Нагрузка','sensor/load',0,'%',1,'#6cb6ff',0],['Топливо','sensor/last_fuel_level',0,'%',1,'#46d68c',1,1],
+ ['Расход топлива','sensor/fuel_rate',1,'л/ч',0,'#ffb020',1],
+ ['Напряжение АКБ','sensor/last_battery',1,'В',0,'',1],['Температура ОЖ','sensor/last_coolant_temp',0,'°C',0,'',1],
+ ['Давление масла','sensor/oil_pressure',0,'кПа',0,'',0],['Обороты','sensor/speed',0,'об/мин',0,'',0],
+ ['Моточасы','sensor/last_engine_hours',1,'ч',0,'',1],['Запуски','sensor/last_starts',0,'',0,'',1],
+ ['Реактивная мощность','sensor/reactive_power',1,'квар',0,'',0],['Энергия','sensor/last_energy',0,'кВт·ч',0,'',1]
+];
+var metEls=[];
+(function(){
+  var box=$('metrics');
+  MET.forEach(function(m){
+    var d=el('div','m'),l=el('div','unit',m[0]),row=el('div'),v=el('span','v','—'),u=el('span','unit',m[3]);
+    row.style.cssText='display:flex;align-items:baseline;gap:5px';u.style.fontSize='13px';
+    row.appendChild(v);row.appendChild(u);d.appendChild(l);d.appendChild(row);
+    var bar=null,lit=null;
+    if(m[4]){var b=el('div','bar'),i=el('i');i.style.width='0%';i.style.background=m[5];b.appendChild(i);d.appendChild(b);bar=i}
+    if(m[7]){lit=el('div','lit','—');d.appendChild(lit)}            /* 8-й элемент = 1: под значением показывать литры */
+    box.appendChild(d);metEls.push({v:v,bar:bar,lit:lit,m:m,d:d});
+  });
+})();
+
+function powered(){return g('switch/ignition')==='ON'}
+function boardOnline(){return g('status')==='online'}
+/* V18.3: тумблеры Remote/Подогрев главной страницы скрыты до синхронизации настроек. Если значение
+   switch/<k> пришло — решает оно ('ON' — скрыт, 'OFF' — показан). Если не пришло вовсе, а плата уже
+   20 с на связи со свежим heartbeat (retained давно бы доставился, значит сущности hide_main на
+   плате нет — прошивка старше V17.4) — показываем строку, чтобы тумблеры не пропадали навсегда. */
+var SYNCFB={t0:null,ok:false};
+function syncFallback(){
+  if(SYNCFB.ok)return true;
+  if(g('status')==='online'&&boardAlive()){
+    if(SYNCFB.t0===null)SYNCFB.t0=Date.now();
+    else if(Date.now()-SYNCFB.t0>20000)SYNCFB.ok=true;
+  }else SYNCFB.t0=null;
+  return SYNCFB.ok;
+}
+function hideKnown(k){var v=V['switch/'+k];if(v!==undefined)return v==='ON';return !syncFallback()}
+function setChip(id,cls){$(id).className='chip'+(cls?' '+cls:'')}
+/* V14.0: таймер, который раз в 2 с проверяет возраст heartbeat и перерисовывает панель. Нужен, потому что
+   heartbeat может «протухнуть» (плата замолчала) без прихода нового сообщения — без таймера render() не
+   вызовется, и панель продолжит показывать данные как живые, пока не сработает LWT (~45 с). С таймером
+   ctlFreshNow() станет false через ~30 с, и панель покажет «нет данных (нет связи с контроллером)».
+   V15.9 (п.12): тот же таймер проверяет таймауты TRACKED-команд — если плата не подтвердила изменение
+   состояния за N секунд, показываем toast «Команда могла не дойти». */
+setInterval(function(){
+  if(transport())schedule();
+  var now=Date.now();
+  for(var i=TRACKED.length-1;i>=0;i--){
+    var r=TRACKED[i];
+    if(r.done){TRACKED.splice(i,1);continue}
+    if(now-r.ts>r.tmo){
+      r.done=true;
+      /* V18.2: запись, владевшая оверлеем, закрывает его своим таймаутом; r.tmoMsg — свой текст
+         таймаута (у опроса и рестарта стандартный «команда могла не дойти» не подходит). */
+      if(BUSY.rec===r)busyHide();
+      toast(r.tmoMsg||'Команда могла не дойти: плата не подтвердила изменение состояния за '+Math.round(r.tmo/1000)+' с. Проверьте связь и состояние вручную.');
+      TRACKED.splice(i,1);
+    }
+  }
+},2000);
+function render(){
+  var on=powered(),noCtl=/контроллер (не отвечает|ещё ни разу не отвечал)/.test(gTxt('board_problems')||''),live=boardOnline()&&on&&ctlFreshNow()&&!noCtl;   /* V14.0: ctlFreshNow() = boardAlive() (heartbeat свежий) И ctlFresh не сброшен (не ждём свежий status_text после включения зажигания). board_problems — запасной сигнал: плата сама сообщает «контроллер не отвечает». На NET heartbeat (retain:false) — живой сигнал; retained status_text от прошлого сеанса ctlFresh не поднимет. На LOCAL L.up = boardAlive(). */
+  var cc=conn;
+  /* V18.5 (п.9): линия связи — плитки вместо текстовой строки «на связи · через интернет · Wi-Fi …».
+     Есть связь (плата на связи и отвечает): зелёная плитка канала — «Wi-Fi»/«Ethernet» из
+     text_sensor/link платы, «Локально» на genset.local, «Интернет» без данных link; рядом зелёная
+     плитка «N с» — возраст последнего пакета (V15.9: <15 с зелёная, 15-30 жёлтая, дольше красная).
+     Связи нет (подключение, плата не на связи, плата не отвечает): красная плитка «Нет связи»,
+     блок секунд скрыт. Пометка «контроллер обесточен» из линии убрана: состояние зажигания видно
+     тумблером и сносками, «контроллер не отвечает» — в «Диагностике платы». */
+  function tile(el,txt,kind){el.textContent=txt;el.className='tile'+(kind==='g'?' ok':kind==='y'?' warn':kind==='h'?' bad':'')}
+  var tEl=$('lnkT'),agEl=$('age');
+  agEl.style.display='none';
+  var lastRx=0;
+  lastRx=C.lastRx;
+  if(cc.s==='ok'&&g('status')==='online'&&boardAlive()){
+    tile(tEl,HOW==='локально'?'Локально':(gTxt('link')||'Интернет'),'g');
+    if(lastRx>0){
+      var ageS=Math.round((Date.now()-lastRx)/1000);
+      agEl.textContent=ageS+' с';
+      agEl.className='tile age'+(ageS>=30?' bad':ageS>=15?' warn':'');
+      agEl.style.display='';
+    }
+  }else tile(tEl,'Нет связи','h');
+
+  var run=g('binary_sensor/running');
+  setChip('chRun',live&&run==='ON'?'ok':'');
+  $('runTxt').textContent=!live?'—':run==='ON'?'Работает':run==='OFF'?'Остановлен':'—';
+  var alarm=live&&(g('binary_sensor/alarm_shutdown')==='ON'||g('binary_sensor/alarm_common')==='ON'||g('binary_sensor/emergency_stop')==='ON');
+  var warn=live&&!alarm&&g('binary_sensor/alarm_warning')==='ON';
+  setChip('chAlarm',alarm?'bad':warn?'warn':'');
+  $('alarmTxt').textContent=live&&g('binary_sensor/emergency_stop')==='ON'?'Аварийный останов':warn?'Предупреждение':'Авария';
+  $('st').textContent=!boardOnline()?'нет данных':!on?(g('switch/ignition')==='OFF'?'нет данных (зажигание выключено)':'—'):(!ctlFreshNow()||noCtl?'нет данных (нет связи с контроллером)':(gTxt('status')||'—'));
+  var mode=g('binary_sensor/mode_auto')==='ON'?'Auto':g('binary_sensor/mode_manual')==='ON'?'Manual':g('binary_sensor/mode_stop')==='ON'?'Stop':'';
+  Array.prototype.forEach.call(document.querySelectorAll('#seg div'),function(e){e.classList.toggle('on',live&&e.dataset.m===mode)});
+  $('tIgn').setAttribute('aria-checked',g('switch/ignition')==='ON');
+  $('tRem').setAttribute('aria-checked',g('switch/remote_enable')==='ON');
+  /* V18.3: тумблеры Remote/Подогрев скрыты в разметке и появляются только после синхронизации:
+     значение настройки hide_main пришло с платы/брокера — 'OFF' строка показывается, 'ON' скрыта.
+     Пока значение не пришло (медленный брокер, retained ещё не доставлен), строка остаётся
+     скрытой и не мигает видимой на полсекунды. hideKnown — с fallback: плата на связи со свежим
+     heartbeat 20 с, а настройка так и не пришла (сущности hide_main нет — прошивка старше V17.4),
+     считаем синхронизацию состоявшейся и показываем тумблеры, иначе старые прошивки их потеряют. */
+  $('swRem').classList.toggle('hide',hideKnown('remote_hide_main'));
+  /* V17.7: «Скрывать тумблер Подогрев двигателя на главной странице» — строка подогрева прячется,
+     пока настройка включена; включить её можно только при активном автомате по температуре ОЖ,
+     при выключении автомата настройка сбрасывается сама — строка возвращается на место. */
+  $('htrRow').classList.toggle('hide',hideKnown('heater_hide_main'));
+  /* V17.9: сноски вместо скрытых тумблеров — «Remote: Включено (авто)» / «Подогрев двигателя:
+     Выключено (авто)». Пометка «(авто)» честная: сноска показывается, только когда родительский
+     режим активен (привязка/автомат — инвариант V17.7 гарантирует это для Remote; для подогрева
+     V19.0.0 п.3 снял зависимость скрытия от автомата, поэтому сноска подогрева показывается при
+     включённых скрытии и сноске независимо от автомата, а «(авто)» уточняет режим).
+     Текст и видимость обновляются каждым рендером, при наведении — пояснение. */
+  var rN=g('switch/remote_hide_main')==='ON'&&g('switch/remote_hide_note')==='ON'&&g('switch/remote_bind_ignition')==='ON';
+  var hN=g('switch/heater_hide_main')==='ON'&&g('switch/heater_hide_note')==='ON';
+  var nR=$('hidNR'),nH=$('hidNH');
+  nR.style.display=rN?'':'none';
+  if(rN){nR.textContent='Remote: '+(g('switch/remote_enable')==='ON'?'Включено':'Выключено')+' (авто)';
+    nR.title='Тумблер Remote скрыт настройкой. Remote следует за зажиганием (привязка включена). Состояние также видно в «Сервисе» и на брокере (switch/remote_enable).'}
+  nH.style.display=hN?'':'none';
+  if(hN){nH.textContent='Подогрев двигателя: '+(g('switch/heater')==='ON'?'Включено':'Выключено')+(g('switch/heater_auto')==='ON'?' (авто)':'');
+    nH.title='Тумблер подогрева скрыт настройкой. При включённом автомате подогревом управляет автомат по температуре ОЖ; при выключенном ручные команды идут со страницы платы или из «Сервиса». Состояние также видно на брокере (switch/heater).'}
+  $('hidN').style.display=(rN||hN)?'':'none';
+  /* V19.0.0 (п.1): «Показывать состояние контроллера» (Настройки платы → Контроллер) прячет строку
+     «Состояние контроллера: …». По умолчанию включена; пока значение не пришло от платы (медленный
+     брокер) строка видна — скрываем только по подтверждённому OFF. */
+  $('ctlStRow').classList.toggle('hide',V['switch/show_controller_state']==='OFF');
+  $('htr').setAttribute('aria-checked',g('switch/heater')==='ON');
+
+  var ph={u1:['sensor/voltage_a',0,'В'],u2:['sensor/voltage_b',0,'В'],u3:['sensor/voltage_c',0,'В'],
+          i1:['sensor/current_a',1,'А'],i2:['sensor/current_b',1,'А'],i3:['sensor/current_c',1,'А'],
+          w1:['sensor/power_a',1,'кВт'],w2:['sensor/power_b',1,'кВт'],w3:['sensor/power_c',1,'кВт']};
+  Array.prototype.forEach.call(document.querySelectorAll('#gen .big'),function(e){
+    var d=ph[e.dataset.k];e.textContent='';
+    var v=live?fmt(d[0],d[1]):'—';e.appendChild(T(v));
+    if(v!=='—'){e.appendChild(el('span','unit',' '+d[2]))}
+  });
+  $('ll').textContent=live?'L1–L2 '+fmt('sensor/voltage_ab',0)+' · L2–L3 '+fmt('sensor/voltage_bc',0)+' · L3–L1 '+fmt('sensor/voltage_ca',0)+' В':'—';
+  $('hz').textContent=live?fmt('sensor/frequency',1)+' Гц':'—';
+  $('p').textContent=live?fmt('sensor/power',1)+' кВт':'—';
+  $('s').textContent=live?fmt('sensor/apparent_power',1)+' кВА':'—';
+  $('pf').textContent=live?fmt('sensor/power_factor',2):'—';
+  $('gen').classList.toggle('off',!live);
+
+  /* городская сеть */
+  var mb=function(k){return g('binary_sensor/'+k)==='ON'};
+  var mflags=[['mains_overvoltage','перенапряжение'],['mains_undervoltage','пониженное напряжение'],['mains_loss_phase','потеря фазы'],['mains_fault','авария сети']];
+  var mact=live?mflags.filter(function(f){return mb(f[0])}):[];
+  var mcls='',mtxt='—';
+  if(live){
+    if(mb('mains_blackout')){mcls='bad';mtxt='Сети нет'}
+    else if(mact.length){mcls='warn';mtxt='Неисправна'}
+    else if(mb('mains_normal')){mcls='ok';mtxt='В норме'}
+  }
+  setChip('chMains',mcls);$('mainsTxt').textContent=mtxt;
+  var ml=$('mLoad');ml.textContent=live&&mb('mains_on_load')?'нагрузка на сети':'';ml.style.display=ml.textContent?'':'none';
+  Array.prototype.forEach.call(document.querySelectorAll('#mains .big'),function(e){
+    var k={mu1:'sensor/mains_voltage_a',mu2:'sensor/mains_voltage_b',mu3:'sensor/mains_voltage_c'}[e.dataset.k];
+    e.textContent='';var v=live?fmt(k,0):'—';e.appendChild(T(v));if(v!=='—')e.appendChild(el('span','unit',' В'));
+  });
+  $('mll').textContent=live?'L1–L2 '+fmt('sensor/mains_voltage_ab',0)+' · L2–L3 '+fmt('sensor/mains_voltage_bc',0)+' · L3–L1 '+fmt('sensor/mains_voltage_ca',0)+' В':'—';
+  $('mhz').textContent=live?fmt('sensor/mains_frequency',1)+' Гц':'—';
+  var mt=$('mTags');mt.textContent='';
+  mact.forEach(function(f){mt.appendChild(el('span','tag al',f[1]))});
+  $('mains').classList.toggle('off',!live);
+
+  metEls.forEach(function(x){
+    var m=x.m,show=live||m[6],v=show?num(m[1]):null;           /* последние известные показатели видны и без зажигания */
+    x.v.textContent=v===null?'—':v.toFixed(m[2]).replace('.',',');
+    if(x.bar)x.bar.style.width=(v===null?0:Math.max(0,Math.min(100,v)))+'%';
+    if(x.lit){                                                /* для «Топливо»: литры = уровень % × объём бака / 100 */
+      var tank=num('number/fuel_tank_l');
+      x.lit.textContent=(v===null||tank===null)?'—':(v/100*tank).toFixed(1).replace('.',',')+' л';
+    }
+    x.d.classList.toggle('off',!show);
+  });
+  var lt=gTxt('last_data_time');                 /* V16.3: абсолютное время самих данных (момент ответа контроллера), не время синхронизации MQTT */
+  var ageS=num('sensor/last_data_age');          /* V16.3: сколько секунд назад контроллер ответил — для «обновлено N назад» */
+  var ageTxt=fmtAge(ageS);                        /* '12 с назад' / '5 мин назад' / '1 ч 30 мин назад' / '—' */
+  var absTxt=(lt&&lt!=='нет данных')?lt:null;
+  var parts=[];
+  if(ageTxt&&ageTxt!=='—') parts.push('обновлено '+ageTxt);
+  if(absTxt) parts.push('последние данные от '+absTxt);
+  $('engInfo').textContent=parts.length?('· '+parts.join(' · ')):'· сохранённых показателей пока нет';
+  var ntOk=!!transport()&&boardOnline();
+  Array.prototype.forEach.call(document.querySelectorAll('#ntf .tog'),function(t){t.setAttribute('aria-checked',g('switch/notify_'+t.dataset.n)==='ON');t.classList.toggle('off',!ntOk)});
+  $('ntfTest').classList.toggle('off',!ntOk);
+  $('ntfNote').textContent=ntOk?'':'Нет связи с платой: переключатели недоступны.';
+  $('fwRel').textContent=gTxt('firmware_release')||'—';
+  $('fwEsp').textContent=gTxt('firmware_version')?'ESPHome '+gTxt('firmware_version'):'';
+  $('otaStatus').textContent=gTxt('ota_status')||'—';   /* V17.0 (п.3): статус обновления в панели */
+  $('ignNote').textContent=gTxt('ignition_note')||'';
+  /* V18.1 (п.3): заметка о паузе осмыслена только при включённом зажигании. Если в брокере остался
+     retain прежней надписи (плата перезагрузилась во время паузы и пустое состояние не опубликовала),
+     надпись «залипала» после выключения зажигания — на панели она теперь скрывается сразу. */
+  $('ignNote').style.display=g('switch/ignition')==='ON'?'':'none';
+  /* Диагностика платы */
+  $('boardLogic').textContent=gTxt('board_logic')||'—';
+  $('boardErr').textContent=gTxt('board_problems')||'—';
+  var ds=[];
+  ds.push('Режим: '+(!live?'—':(mode||'—')));
+  ds.push('Двигатель: '+(!live?'—':run==='ON'?'работает':'остановлен'));
+  var inote=gTxt('ignition_note');
+  ds.push('Зажигание: '+(g('switch/ignition')==='ON'?'включено':'выключено')+(inote?' ('+inote+')':''));
+  ds.push('Remote: '+(g('switch/remote_enable')==='ON'?'включён':'выключен'));
+  ds.push('Подогрев: '+(g('switch/heater')==='ON'?'включён':'выключен'));
+  ds.push('Автоподогрев: '+(g('switch/heater_auto')==='ON'?'включён':'выключен'));
+  ds.push('Городская сеть: '+(!live?'—':(mb('mains_blackout')?'нет':(mact.length||mb('mains_fault'))?'неисправна':mb('mains_normal')?'в норме':'—')));
+  ds.push('Контроллер: '+(!live?'—':(gTxt('status')||'—')));
+  var lip=gTxt('local_ip');
+  ds.push('Связь: '+(gTxt('link')||'—')+(lip&&lip!=='нет адреса'?' · IP '+lip:''));
+  ds.push('Последние данные: '+(absTxt||'—')+(ageTxt&&ageTxt!=='—'?' (обновлено '+ageTxt+')':''));
+  ds.push('Опрос контроллера: '+(gTxt('poll_status')||'—'));
+  $('boardState').textContent=ds.join('\n');
+  /* V15.9 (добавлено в панель V15.10): самотестирование при загрузке. */
+  $('bootStatus').textContent=gTxt('boot_status')||'—';
+  /* V15.9: телеметрия платы. uptime_s — секунды → «д ч м»; free_heap/min_free_heap — КБ; reset_reason — код → текст; cpu_temp — °C (NAN на части плат). */
+  var up=num('sensor/uptime');if(up!==null&&isFinite(up)){var d=Math.floor(up/86400),h=Math.floor(up%86400/3600),m=Math.floor(up%3600/60);$('tlUptime').textContent=(d?d+'д ':'')+(d||h?h+'ч ':'')+m+'мин'}else $('tlUptime').textContent='—';
+  $('tlBootCount').textContent=(function(){var v=num('sensor/boot_count');return v===null?'—':String(Math.round(v))})();
+  $('tlFreeHeap').textContent=(function(){var v=num('sensor/free_heap');return v===null?'—':Math.round(v)+' КБ'})();
+  $('tlMinHeap').textContent=(function(){var v=num('sensor/min_free_heap');return v===null?'—':Math.round(v)+' КБ'})();
+  $('tlResetReason').textContent=(function(){var v=num('sensor/reset_reason');if(v===null)return '—';var map={1:'включение питания',3:'программный сброс',4:'watchdog/panic',5:'просадка питания (brownout)',15:'OTA-обновление'};return map[Math.round(v)]||('код '+Math.round(v))})();
+  $('tlCpuTemp').textContent=(function(){var v=num('sensor/cpu_temp');return (v===null||!isFinite(v))?'нет датчика':v.toFixed(1).replace('.',',')+' °C'})();
+  /* V15.9: размер журнала платы. */
+  var bls=num('sensor/board_log_size');$('boardLogSize').textContent=(bls===null?'—':Math.round(bls)+' КБ');
+  /* V15.9: статистика запусков из истории (считает плата). */
+  $('statHours').textContent=(function(){var v=num('sensor/hours_last_30');return v===null?'—':v.toFixed(1).replace('.',',')+' ч'})();
+  $('statAlarm').textContent=(function(){var h=gTxt('run_history')||'';if(!h||h.indexOf('нет записей')===0)return '—';var t=0,a=0;h.split('\n').forEach(function(l){var p=l.split(' | ');if(p.length<5)return;t++;if(/АВАРИЯ/.test(p[4]))a++});return t?a+' из '+t:'—'})();
+  $('statAvg').textContent=(function(){var v=num('sensor/avg_duration');return v===null?'—':Math.round(v)+' мин'})();
+  /* лог действий платы: страница пишет строку при каждом изменении важного состояния */
+  if(BLOG.conn==='')BLOG.conn=cc.s;
+  else if(cc.s!==BLOG.conn){if(cc.s==='err'){blogPush(cc.t||'Связь потеряна');BLOG.prev={}}else if(cc.s==='ok')blogPush('Связь восстановлена');BLOG.conn=cc.s}
+  var wt=function(k,f){var v=g(k);if(v===undefined)return;var p=BLOG.prev[k];if(p===v)return;BLOG.prev[k]=v;if(p===undefined)return;var s=f?f(v):v;if(s)blogPush(s)};
+  wt('switch/ignition',function(v){return 'Зажигание: '+(v==='ON'?'включено':'выключено')});
+  wt('switch/remote_enable',function(v){return 'Remote: '+(v==='ON'?'включён':'выключен')});
+  wt('switch/heater',function(v){return 'Подогрев: '+(v==='ON'?'включён':'выключен')});
+  wt('switch/heater_auto',function(v){return 'Автоподогрев: '+(v==='ON'?'включён':'выключен')});
+  wt('binary_sensor/running',function(v){return v==='ON'?'Двигатель запустился':'Двигатель остановился'});
+  wt('binary_sensor/alarm_shutdown',function(v){return v==='ON'?'Авария: аварийный останов контроллера':'Авария: аварийный останов снят'});
+  wt('binary_sensor/emergency_stop',function(v){return v==='ON'?'Авария: нажата аварийная кнопка':'Авария: аварийная кнопка отпущена'});
+  wt('binary_sensor/alarm_warning',function(v){return v==='ON'?'Предупреждение контроллера':'Предупреждение контроллера снято'});
+  wt('binary_sensor/alarm_common',function(v){return v==='ON'?'Авария контроллера (общая)':'Авария контроллера снята'});
+  wt('text_sensor/status',function(v){return 'Статус контроллера: '+v});
+  wt('text_sensor/board_problems',function(v){return 'Проблемы: '+((v||'нет').replace(/\s*\d+ с$/,''))});
+  wt('text_sensor/link',function(v){return 'Канал связи: '+v});
+  wt('text_sensor/poll_status',function(v){return /^следующий опрос через/.test(v)?null:'Опрос: '+v});
+  if(mode){if(BLOG.prev['#m']!==undefined&&BLOG.prev['#m']!==mode)blogPush('Режим: '+mode);BLOG.prev['#m']=mode}
+  if(live&&mtxt&&mtxt!=='—'){if(BLOG.prev['#ms']!==undefined&&BLOG.prev['#ms']!==mtxt)blogPush('Городская сеть: '+mtxt.toLowerCase());BLOG.prev['#ms']=mtxt}
+  renderSettings();
+  renderHist();
+}
+var lastHist=null;
+function renderHist(){
+  var h=gTxt('run_history')||'';
+  /* V17.0 (п.4): «последние N» обновляем ДО выхода по неизменившейся истории и БЕЗ фейкового
+     fallback 20: раньше при ещё не пришедшем state number/history_max в заголовке навсегда
+     застывало «(последние 20)», даже когда в настройках платы 25. Теперь в заголовке —
+     фактическое значение платы, а до его прихода — честное «—». Для нарезки списка держим
+     числовой максимум 30. */
+  var hv=num('number/history_max');
+  var hm=(hv!==null&&hv>=10&&hv<=30)?Math.round(hv):30;
+  var histN=$('histN');if(histN)histN.textContent=(hv!==null&&hv>=10&&hv<=30)?String(hm):'—';
+  if(h===lastHist)return;lastHist=h;
+  var box=$('hist');box.textContent='';
+  if(!h){box.appendChild(el('div','hrow dim','данных пока нет'));return}
+  if(h.indexOf('нет записей')===0){box.appendChild(el('div','hrow dim','запусков пока не было'));return}
+  var lines=h.split('\n');
+  /* V16.2: сортировка от новой к старой сверху вниз. Дата в run_history — «DD.MM HH:MM» (без года);
+     для 30-дневной истории достаточно ключа (месяц, день, час, минута), с переносом года:
+     если есть и декабрь и январь, январь считаем 13-м месяцем. Прошивка и так публикует newest-first,
+     но сортировка гарантирует порядок после ручного редактирования/восстановления дампа. */
+  var hasDec=lines.some(function(l){return /^\d\d\.12 /.test(l)});
+  function hkey(line){var m=line.match(/^(\d\d)\.(\d\d) (\d\d):(\d\d)/);if(!m)return -1;var mo=+m[2],dd=+m[1],hh=+m[3],mi=+m[4];if(hasDec&&mo===1)mo=13;return mo*1000000+dd*10000+hh*100+mi}
+  lines.sort(function(a,b){return hkey(b)-hkey(a)});
+  lines.slice(0,hm).forEach(function(line){
+    var p=line.split(' | ');
+    var row=el('div','hrow');
+    if(p.length<5){row.textContent=line;box.appendChild(row);return}
+    var rest=p[4],a=el('div','a'),b=el('b',null,p[0]+' · '+p[1]),tags=el('span','tags');
+    var src=/прил\./.test(rest)?['приложение','ap']:/авто/.test(rest)?['авто','au']:['ключ',''];
+    tags.appendChild(el('span','tag '+src[1],src[0]));
+    if(/АВАРИЯ/.test(rest))tags.appendChild(el('span','tag al','авария'));
+    if(/\(перезагр\.\)/.test(rest))tags.appendChild(el('span','tag','перезагрузка'));
+    var mm=rest.match(/\+(\d+)/);if(mm)tags.appendChild(el('span','tag','+'+mm[1]+' пропущено'));
+    a.appendChild(b);a.appendChild(tags);row.appendChild(a);
+    row.appendChild(el('div','dim','топливо '+p[2]+' · '+p[3].replace(/^пик\s*/,'пик нагрузки ')));
+    box.appendChild(row);
+  });
+}
+var pend=false;
+function schedule(){if(pend)return;pend=true;requestAnimationFrame(function(){pend=false;render()})}
+
+/* ---------- окна и подсказки ---------- */
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('show')},3200)}
+function ask(title,text,yes){$('shT').textContent=title;$('shP').textContent=text;$('sheet').classList.add('show');
+  $('shYes').onclick=function(){$('sheet').classList.remove('show');yes()};$('shNo').onclick=function(){$('sheet').classList.remove('show')}}
+
+/* ---------- V18.2: оверлей «команда выполняется» ---------- */
+/* Затемнение экрана + спиннер по центру на время длительных команд: Start/Stop/зажигание,
+   переключение режима Auto/Manual/Stop, «Опросить сейчас», рестарт платы. Оверлей только
+   информирует и ничего не блокирует: касание фона скрывает его, команда продолжает выполняться,
+   результат придёт toast'ом и обновлением состояния. BUSY.rec — какая TRACKED-запись владеет
+   оверлеем (её подтверждение или таймаут закрывают окно); BUSY.iv — таймер ожидания (рестарт). */
+var BUSY={rec:null,iv:null,tmo:null};
+function busyShow(txt,sub,rec){BUSY.rec=rec||null;BUSY.iv=null;$('busyTxt').textContent=txt;$('busySub').textContent=sub||'';$('busyOv').classList.add('show')}
+function busySub(s){if($('busyOv').classList.contains('show')&&!BUSY.iv)$('busySub').textContent=s||''}
+function busyHide(){if(BUSY.iv){clearInterval(BUSY.iv);BUSY.iv=null}if(BUSY.tmo){clearTimeout(BUSY.tmo);BUSY.tmo=null}BUSY.rec=null;$('busyOv').classList.remove('show')}
+/* V18.5 (п.3): оверлей ожидания с произвольным условием закрытия — для команд, чьё подтверждение не
+   сводится к одному switch-флипу: «Обновить время платы и контроллера» (ждём обновления строк
+   времени) и «Включение зажигания» (ждём ПЕРВОГО ответа контроллера: last_data_age < 15 с —
+   sensor/last_data_age публикуется каждые 5 с, на ответе контроллера падает до 0-5). fn() true —
+   оверлей закрывается с doneMsg; timeoutS — с tmoMsg. */
+function busyWatch(fn,busyTxt,tmoMsg,timeoutS,doneMsg){
+  busyShow(busyTxt,'');
+  BUSY.iv=setInterval(function(){if(fn()){busyHide();if(doneMsg)toast(doneMsg)}},1000);
+  BUSY.tmo=setTimeout(function(){if($('busyOv').classList.contains('show')){busyHide();toast(tmoMsg)}},timeoutS*1000);
+}
+/* V18.5: контроллер ответил? sensor/last_data_age («Last data age») — секунд с последнего ответа
+   контроллера по Modbus; публикуется платой каждые 5 с, после ответа значение маленькое. */
+function ctlAnswered(){var v=parseFloat(g('sensor/last_data_age'));return !isNaN(v)&&v<15}
+$('busyOv').onclick=busyHide;
+/* V18.2: «Опросить сейчас» с оверлеем. Оверлей живёт до терминального значения poll_status
+   (POLL_DONE: завершён / прерван / пропуск / контроллер не ответил) или до таймаута:
+   60 с ожидания контроллера + «Держать зажигание» (number/poll_duration, 30–600 с) + 20 с запас.
+   Фазу под спиннером обновляет noteFeed из poll_status. Если опрос не нужен (зажигание уже
+   включено, контроллер включён ключом) — плата сразу публикует «пропуск: …», оверлей закроется. */
+function pollNow(){
+  var dur=Number(num('number/poll_duration'));if(!(dur>0))dur=90;if(dur>600)dur=600;   /* V18.3: object_id «Poll duration» = poll_duration (slug имени), а не yaml-id poll_duration_s — раньше таймаут считался по дефолту 90 с */
+  var tot=60+dur+20;
+  var rec={key:'text_sensor/poll_status',poll:true,ts:Date.now(),tmo:tot*1000,done:false,
+           tmoMsg:'Статус опроса не обновлялся '+tot+' с: возможно, опрос ещё идёт или плата не на связи. Смотрите «Состояние опроса» в настройках.'};
+  TRACKED.push(rec);
+  busyShow('Опрос контроллера…',gTxt('poll_status')||'запускаю',rec);
+  sendRaw('button/poll_now/command','PRESS').then(function(){toast('Опрос запущен: данные контроллера появятся через несколько секунд')},
+    function(e){toast('Команда не отправлена: '+(e&&e.message?e.message:'нет связи'));rec.done=true;busyHide()});
+}
+
+/* единая отправка команды */
+function send(sub,payload,okMsg){
+  /* V15.9 (п.15): логируем команду с UUID — пользователь видит в журнале, кто и что нажал. */
+  blogPush('['+UUID+'] команда: '+sub+' = '+payload);
+  toast(mqttPublish(cfg.prefix+'/'+sub,payload)?okMsg:(transport()?'Команда не отправлена':'Нет связи с брокером: команда не отправлена'));
+}
+/* V15.9 (п.12): sendTracked для NET — публикует с QoS 1 и ждёт подтверждения по состоянию.
+   Для критических команд (ignition, start, stop) — toast «выполнено» только когда плата подтвердила. */
+function sendTrackedNet(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt){
+  sendTracked(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt);
+}
+function ready(){
+  if(!transport()){toast(HOW==='локально'?'Нет связи с платой':'Нет связи с брокером');return false}
+  if(!boardOnline()){toast('Плата не на связи: команда не будет выполнена');return false}
+  return true;
+}
+
+/* ---------- управление ---------- */
+$('tIgn').onclick=function(){
+  if(!ready())return;
+  if(powered()){
+    if(g('binary_sensor/running')==='ON'){toast('Отклонено: двигатель работает. Сначала остановите его (Stop).');return}
+    ask('Выключить зажигание?',gTxt('ignition_note')?'Идёт пауза после остановки двигателя: зажигание выключится автоматически, когда она закончится.':'Контроллер обесточится и перестанет отвечать.',function(){
+      /* V15.9 (п.12): подтверждение по состоянию — ignition OFF. На NET — QoS 1 + ждём switch/ignition='OFF'.
+         Если плата не подтвердила за 15 с — toast «могла не дойти». V18.2: на время ожидания — оверлей. */
+      sendTracked('switch/ignition/command','OFF','Команда отправлена: зажигание выключить','switch/ignition','OFF','Зажигание выключено',15,'Выключаем зажигание…');
+    });
+  }else{
+    ask('Включить зажигание?','Реле 2 замкнёт цепь зажигания, контроллер включится.',function(){
+      /* V18.5 (п.3): включение зажигания — оверлей до ПЕРВОГО ответа контроллера (ctlAnswered():
+         плата подняла реле, контроллер включился и ответил на wake-опрос, ≤45 с). Раньше оверлей
+         закрывался флипом switch/ignition — он происходит мгновенно, а контроллер отвечал только
+         через 7-10 с. Плата параллельно делает внеочередные циклы Modbus (ctl_wake), поэтому ответ
+         приходит за ~3-5 с. */
+      send('switch/ignition/command','ON','Команда отправлена: зажигание включить');
+      busyWatch(function(){return g('switch/ignition')==='ON'&&ctlAnswered()},'Включаем зажигание…','Контроллер не ответил за 45 с: реле включено, проверьте питание контроллера и шину RS485 («Диагностика платы»)',45,'Зажигание включено: контроллер отвечает');
+    });
+  }
+};
+$('tRem').onclick=function(){
+  if(!ready())return;
+  if(!powered()){toast('Сначала включите зажигание.');return}
+  var on=g('switch/remote_enable')==='ON';
+  /* V15.9 (п.9): pocket-dial защита. Remote OFF при работающем двигателе — плата теряет
+     возможность штатно его остановить (Stop не пройдёт без Remote). Подтверждение нужно. */
+  if(on&&g('binary_sensor/running')==='ON'){
+    ask('Выключить Remote?','Двигатель работает. Без Remote команда Stop не пройдёт — вы потеряете возможность остановить двигатель с телефона. Останавливайте ключом или кнопкой на панели.',function(){send('switch/remote_enable/command','OFF','Команда отправлена: Remote выключить')});
+    return;
+  }
+  send('switch/remote_enable/command',on?'OFF':'ON',on?'Команда отправлена: Remote выключить':'Команда отправлена: Remote включить');
+};
+$('htr').onclick=function(){
+  if(!ready())return;
+  if(g('switch/heater_auto')==='ON'){toast('Отказ: включён автоматический подогрев — ручное управление отклоняется. Выключите его в настройках (⚙).');return}
+  var on=g('switch/heater')==='ON';
+  /* V15.9 (п.9): pocket-dial защита. Heater ON без подтверждения — подогреватель 220 В включается
+     случайным тапом в кармане → разряд АКБ, пожароопасно. Heater OFF оставляем без подтверждения
+     (безопасное действие). */
+  if(!on){
+    ask('Включить подогреватель?','Реле 3 замкнёт цепь 220 В подогревателя двигателя. Убедитесь, что подогреватель исправен, гараж проветривается, и рядом нет легковоспламеняющихся предметов.',function(){send('switch/heater/command','ON','Команда отправлена: подогрев включить')});
+    return;
+  }
+  send('switch/heater/command','OFF','Команда отправлена: подогрев выключить');
+};
+function cmd(c){
+  if(!ready())return;
+  if(!powered()){toast('Контроллер обесточен: включите зажигание.');return}
+  if(g('switch/remote_enable')!=='ON'){toast('Команды не пройдут: включите «Разрешение Remote».');return}
+  var running=g('binary_sensor/running')==='ON';
+  /* V18.2: Auto/Manual теперь с подтверждением по датчикам mode_* (бегунок обновляется через секунды
+     после записи режима в контроллер по Modbus) и оверлеем «команда выполняется» до 20 с. Если режим
+     уже активен — команда не отправляется. */
+  if(c==='auto'||c==='manual'){
+    var lbl=c==='auto'?'Auto':'Manual';
+    if(g('binary_sensor/mode_'+c)==='ON'){toast('Режим '+lbl+' уже включён.');return}
+    sendTracked('button/cmd_'+c+'/command','PRESS','Команда отправлена: режим '+lbl,'binary_sensor/mode_'+c,'ON','Режим '+lbl+' включён',20,'Переключаем режим '+lbl+'…');
+    return;
+  }
+  if(c==='start'){
+    if(running){toast('Двигатель уже работает.');return}
+    if(g('binary_sensor/mode_manual')!=='ON'){toast('Start принимается в режиме Manual.');return}
+    ask('Запустить двигатель?','Проверьте топливо, вентиляцию и что рядом нет людей.',function(){
+      /* V15.9 (п.12): подтверждение — running='ON' за 30 с (стартер+прогрев). Если не запустился — toast.
+         V18.2: всё время ожидания крутится оверлей, статус контроллера (прогрев и т.п.) — под спиннером. */
+      sendTracked('button/cmd_start/command','PRESS','Команда Start отправлена','binary_sensor/running','ON','Двигатель запущен',30,'Запускаем двигатель…');
+    });
+  }
+  if(c==='stop'){
+    if(running)ask('Остановить двигатель?','Контроллер выполнит остановку с охлаждением.',function(){
+      sendTracked('button/cmd_stop/command','PRESS','Команда Stop отправлена','binary_sensor/running','OFF','Двигатель остановлен',40,'Останавливаем двигатель…');
+    });
+    else if(g('binary_sensor/mode_auto')==='ON')ask('Отключить автоматический режим?','Двигатель не работает. Контроллер перейдёт в режим Stop: автозапуск (например при пропадании сети) не сработает, пока вы не включите Auto.',function(){
+      /* V18.2: подтверждение — датчик mode_stop='ON' за 20 с, с оверлеем. */
+      sendTracked('button/cmd_stop/command','PRESS','Команда Stop отправлена: режим Stop','binary_sensor/mode_stop','ON','Контроллер переведён в режим Stop',20,'Переключаем режим Stop…');
+    });
+    else if(g('binary_sensor/mode_stop')==='ON')toast('Контроллер уже в режиме Stop.');
+    else send('button/cmd_stop/command','PRESS','Команда Stop отправлена');
+  }
+}
+Array.prototype.forEach.call(document.querySelectorAll('.btn'),function(b){b.onclick=function(){cmd(b.dataset.c)}});
+
+/* ---------- дамп данных (V13.2): скачать/загрузить все настройки и историю ---------- */
+var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1};
+var ENT_DOM={};
+function entDom(k){if(!ENT_DOM._b){ENT_DOM._b=1;var w=function(r){for(var i=0;i<r.length;i++){var e=r[i];if(e.k&&e.t)ENT_DOM[e.k]=e.t==='num'?'number':e.t==='sw'?'switch':e.t==='sel'?'select':null;if(e.sw_k)ENT_DOM[e.sw_k]='switch';if(e.rows)w(e.rows)}};w(SETUP);var nk=Object.keys(NTL);for(var i=0;i<nk.length;i++)ENT_DOM['notify_'+nk[i]]='switch'}return ENT_DOM[k]}
+function sendRaw(sub,payload){
+  return mqttPublish(cfg.prefix+'/'+sub,payload)?Promise.resolve():Promise.reject(new Error('нет связи с брокером'));   /* V13.4: честный промис — mqttPublish возвращает false, если нет соединения (C.open); раньше Promise.resolve(false) резолвился всегда, и restore_global писал «применены» даже без публикации */
+}
+function dumpLog(msg,err){var el=$('dumpLog');if(el){el.textContent=msg;el.style.color=err?'#ffb020':'#9aa7ae'}}
+$('dumpDl').onclick=function(){
+  if(!ready())return;
+  if(!boardOnline()){toast('Плата не на связи');return}
+  dumpLog('Запрашиваем дамп у платы…');
+  V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;   /* V13.3: чистим оба домена — дамп может прийти как sensor/data_dump */
+  sendRaw('button/dump_refresh/command','PRESS');
+  var n=0,iv=setInterval(function(){
+    var d=gTxt('data_dump');
+    if(d){clearInterval(iv);dumpSave(d)}
+    else if(++n>60){clearInterval(iv);dumpLog('Плата не ответила за 9 с. Получено MQTT-сообщений: '+DBG.mMsgs+'. Проверьте связь с брокером и тему data_dump, попробуйте ещё раз.',true)}
+  },150);
+};
+function dumpSave(json){
+  try{JSON.parse(json)}catch(e){dumpLog('Дамп повреждён: '+e.message,true);return}
+  var blob=new Blob([json],{type:'application/json'});
+  var ts=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='genset_dump_'+ts+'.json';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(a.href);
+  dumpLog('Дамп сохранён: '+(json.length>1024?(json.length/1024).toFixed(1)+' КБ':json.length+' байт')+'. Файл можно загрузить обратно кнопкой «Загрузить дамп».');
+}
+$('dumpUl').onclick=function(){$('dumpFile').click()};
+$('dumpFile').onchange=function(){
+  var f=this.files[0];if(!f)return;
+  if(!ready()){toast('Нет связи');return}
+  var r=new FileReader();
+  r.onload=function(){var data;try{data=JSON.parse(r.result)}catch(e){dumpLog('Файл не JSON: '+e.message,true);return}dumpRestore(data)};
+  r.onerror=function(){dumpLog('Не удалось прочитать файл',true)};
+  r.readAsText(f);this.value='';
+};
+function dumpRestore(data){
+  var tasks=[];
+  for(var k in data){
+    if(k==='fw')continue;
+    var v=data[k];
+    if(GLOBAL_KEYS[k]){
+      if(Array.isArray(v)){
+        // дробим массив на куски ≤240 символов (max_length text = 255): key=idx:csv
+        var i0=0;
+        while(i0<v.length){
+          var s='',j=i0;
+          while(j<v.length&&(s+(j>i0?',':'')+v[j]).length<=240){s+=(j>i0?',':'')+v[j];j++;}
+          if(j==i0){s=String(v[i0]);j=i0+1;}
+          tasks.push({sub:'text/restore_global/command',payload:k+'='+i0+':'+s});
+          i0=j;
+        }
+      } else tasks.push({sub:'text/restore_global/command',payload:k+'='+String(v)});
+    }
+    else if(entDom(k)){
+      var dom=entDom(k);
+      if(dom==='number')tasks.push({sub:'number/'+k+'/command',payload:String(v)});
+      else if(dom==='switch')tasks.push({sub:'switch/'+k+'/command',payload:v?'ON':'OFF'});
+      else if(dom==='select')tasks.push({sub:'select/'+k+'/command',payload:String(v)});
+    }
+  }
+  if(!tasks.length){dumpLog('В файле нет знакомых данных',true);return}
+  var i=0;
+  (function next(){
+    if(i>=tasks.length){dumpLog('Восстановлено значений: '+tasks.length+'. Настройки и история применены.');return}
+    var t=tasks[i];dumpLog('Восстановление… '+(i+1)+' из '+tasks.length);
+    i++;sendRaw(t.sub,t.payload).then(function(){setTimeout(next,40)},function(e){dumpLog('Ошибка на '+i+': '+(e&&e.message?e.message:'нет связи'),true);setTimeout(next,40)});   /* V13.4: пауза 40 мс между публикациями — плата успевает обработать каждую команду restore_global и publish_history, и виден прогресс (раньше все ~15 задач улетали одним микротаск-пакетом) */
+  })();
+}
+/* ---------- V16..V16.1: редактор истории запусков ---------- */
+/* V16: грузит дамп, даёт добавить/удалить/изменить записи, сохраняет на плату через restore_global.
+   V16.1: список записей — компактный, как блок истории на главной: «дата · длительность» + теги
+   (источник, авария, перезагрузка) и строка «топливо … · пик … · моточасы …». Поля в самом списке
+   не редактируются — в каждой строке две иконки: ✎ открывает отдельный popup редактирования записи,
+   🗑 удаляет запись после подтверждения. HIST_RECS — источник истины, DOM строк лишь отражает его.
+   Запись в кольце: h_count валидных, h_head — индекс следующей записи; k-я с конца (0=новейшая)
+   i=(h_head-1-k+M)%M, M=history_max. При сохранении репакуем кольцо в плотный блок: записи
+   0..count-1 старейшая→новейшая, h_head=count%M, h_count=count. Прошивка после каждой команды
+   restore_global вызывает publish_history — история и статистика обновятся. */
+var DLGS={};   /* реестр модальных окон для btnDlg (функции в IIFE не глобальные) */
+var HIST_RECS=[];   /* V16.1: текущие записи редактора (массив — источник истины) */
+function dtlFromEpoch(s){if(!s)return '';var d=new Date(s*1000);if(isNaN(d))return '';var p=function(x){return('0'+x).slice(-2)};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
+function dtlToEpoch(str){if(!str)return 0;var d=new Date(str);return isNaN(d)?0:Math.floor(d.getTime()/1000)}
+/* V16.1: дата для компактной строки — YYYY-MM-DD HH:MM (без секунд, как в блоке истории на главной). */
+function fmtHDate(s){if(!s)return '—';var d=new Date(s*1000);if(isNaN(d))return '—';var p=function(x){return('0'+x).slice(-2)};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+function openHistEditor(){
+  if(!ready()){toast('Нет связи');return}
+  if(!boardOnline()){toast('Плата не на связи');return}
+  $('histEdit').classList.add('show');
+  var status=$('histEditStatus');status.style.color='#9aa7ae';status.textContent='Запрашиваем дамп у платы…';
+  $('histEditRows').innerHTML='';
+  HIST_RECS=[];
+  V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;
+  sendRaw('button/dump_refresh/command','PRESS');
+  var n=0,iv=setInterval(function(){
+    var d=gTxt('data_dump');
+    if(d){clearInterval(iv);var obj;try{obj=JSON.parse(d)}catch(e){status.style.color='#ffb020';status.textContent='Дамп повреждён: '+e.message;return}histEditRender(obj,status)}
+    else if(++n>60){clearInterval(iv);status.style.color='#ffb020';status.textContent='Плата не ответила за 9 с. Проверьте связь и попробуйте ещё раз.'}
+  },150);
+}
+DLGS.openHistEditor=openHistEditor;
+function histEditRender(obj,status){
+  var M=parseInt(obj.history_max,10);if(!isFinite(M)||M<10)M=20;if(M>30)M=30;
+  var cnt=parseInt(obj.h_count,10)||0,head=parseInt(obj.h_head,10)||0;
+  var at=function(a,i){a=obj[a];return(a&&a.length>i)?a[i]:0};
+  var recs=[];
+  for(var k=0;k<cnt;k++){var i=((head-1-k)%M+M)%M;recs.push({t0:at('h_t0',i),dur:Math.round((+at('h_dur',i)||0)/60),fb:+at('h_fb',i)||0,fa:+at('h_fa',i)||0,hrs:+at('h_hrs',i)||0,peak:+at('h_peak',i)||0,src:+at('h_src',i)||0,end:+at('h_end',i)||0})}
+  recs.sort(function(a,b){return (b.t0||0)-(a.t0||0)});   /* V16.2: сортировка от новой к старой сверху вниз — по метке времени, а не по позиции кольца (гарантирует порядок даже после ручного редактирования/восстановления дампа) */
+  HIST_RECS=recs;
+  histEditDraw(status,M);
+}
+/* V16.1: компактная строка — .hrow как на главной, плюс иконки ✎ (изменить) и 🗑 (удалить). */
+function histEditRow(rec,idx){
+  var row=el('div','hrow herow');
+  var a=el('div','a');
+  var left=el('div');left.appendChild(el('b',null,fmtHDate(rec.t0)+' · '+(rec.dur||0)+' мин'));
+  var tags=el('span','tags');
+  var src=rec.src===1?['приложение','ap']:rec.src===2?['авто','au']:['ключ',''];
+  tags.appendChild(el('span','tag '+src[1],src[0]));
+  if(rec.end===1)tags.appendChild(el('span','tag al','авария'));
+  if(rec.end===2)tags.appendChild(el('span','tag','перезагрузка'));
+  var ed=el('button','heicon');ed.type='button';ed.title='Редактировать запись';ed.setAttribute('aria-label','Редактировать запись');
+  ed.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  ed.onclick=function(){histRecOpen(idx)};
+  var del=el('button','heicon del');del.type='button';del.title='Удалить запись';del.setAttribute('aria-label','Удалить запись');
+  del.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+  del.onclick=function(){histEditDelete(idx)};
+  tags.appendChild(ed);tags.appendChild(del);
+  a.appendChild(left);a.appendChild(tags);row.appendChild(a);
+  var fuel=(rec.fb||rec.fa)?(rec.fb+'→'+rec.fa+' %'):'—';
+  row.appendChild(el('div','dim','топливо '+fuel+' · пик '+(rec.peak||0)+' % · моточасы '+(+rec.hrs||0).toFixed(1)));
+  return row;
+}
+function histEditDraw(status,M){
+  if(M===undefined)M=status._M||20;
+  status._M=M;
+  var box=$('histEditRows');box.innerHTML='';
+  if(!HIST_RECS.length){status.textContent='Записей нет. Нажмите «Добавить запись».';return}
+  HIST_RECS.forEach(function(r,i){box.appendChild(histEditRow(r,i))});
+  status.textContent='Записей: '+HIST_RECS.length+' (из '+M+').  ✎ — изменить,  🗑 — удалить.';
+}
+/* V16.1: удаление записи — подтверждение через ask(), затем splice и перерисовка списка. */
+function histEditDelete(idx){
+  var r=HIST_RECS[idx];if(!r)return;
+  ask('Удалить запись?','Запись от '+fmtHDate(r.t0)+' будет убрана из списка. Изменения вступят в силу после «Сохранить на плату».',function(){
+    HIST_RECS.splice(idx,1);
+    histEditDraw($('histEditStatus'));
+  });
+}
+/* V16.1: popup редактирования одной записи — отдельное модальное окно поверх списка. */
+var HIST_REC_IDX=-1;
+function histRecField(label,field,tag,extra){
+  var l=el('label','unit',label);l.style.cssText='display:flex;flex-direction:column;gap:2px;font-size:11px';
+  var inp=el(tag,'in');inp.dataset.f=field;if(extra)for(var p in extra)inp[p]=extra[p];
+  l.appendChild(inp);return l;
+}
+function histRecOpen(idx){
+  var rec=HIST_RECS[idx];if(!rec)return;
+  HIST_REC_IDX=idx;
+  $('histRecTitle').textContent='Запись от '+fmtHDate(rec.t0);
+  var box=$('histRecFields');box.innerHTML='';
+  var dt=histRecField('Дата/время','t0','input');dt.lastChild.type='datetime-local';dt.lastChild.value=dtlFromEpoch(rec.t0);
+  var du=histRecField('Длительность, мин','dur','input');du.lastChild.type='number';du.lastChild.min='0';du.lastChild.step='1';du.lastChild.value=rec.dur;
+  var fb=histRecField('Топливо до, %','fb','input');fb.lastChild.type='number';fb.lastChild.min='0';fb.lastChild.max='100';fb.lastChild.step='1';fb.lastChild.value=rec.fb;
+  var fa=histRecField('Топливо после, %','fa','input');fa.lastChild.type='number';fa.lastChild.min='0';fa.lastChild.max='100';fa.lastChild.step='1';fa.lastChild.value=rec.fa;
+  var hr=histRecField('Моточасы','hrs','input');hr.lastChild.type='number';hr.lastChild.min='0';hr.lastChild.step='0.1';hr.lastChild.value=rec.hrs;
+  var pk=histRecField('Пик нагрузки, %','peak','input');pk.lastChild.type='number';pk.lastChild.min='0';pk.lastChild.step='1';pk.lastChild.value=rec.peak;
+  var sr=histRecField('Источник','src','select');sr.lastChild.innerHTML='<option value="0">ключ</option><option value="1">прил.</option><option value="2">авто</option>';sr.lastChild.value=String(rec.src);
+  var en=histRecField('Остановка','end','select');en.lastChild.innerHTML='<option value="0">штатно</option><option value="1">авария</option><option value="2">перезагр.</option>';en.lastChild.value=String(rec.end);
+  [dt,du,fb,fa,hr,pk,sr,en].forEach(function(x){box.appendChild(x)});
+  $('histRecEdit').classList.add('show');
+}
+function histRecOk(){
+  if(HIST_REC_IDX<0)return;
+  var rec={};
+  $('histRecFields').querySelectorAll('[data-f]').forEach(function(inp){rec[inp.dataset.f]=inp.value});
+  HIST_RECS[HIST_REC_IDX]={t0:dtlToEpoch(rec.t0),dur:parseFloat(rec.dur)||0,fb:parseFloat(rec.fb)||0,fa:parseFloat(rec.fa)||0,hrs:parseFloat(rec.hrs)||0,peak:parseFloat(rec.peak)||0,src:parseInt(rec.src,10)||0,end:parseInt(rec.end,10)||0};
+  $('histRecEdit').classList.remove('show');
+  HIST_REC_IDX=-1;
+  histEditDraw($('histEditStatus'));
+}
+function histEditCollect(){return HIST_RECS.slice()}
+function histEditSave(){
+  var recs=histEditCollect();var M=$('histEditStatus')._M||20;if(M<10)M=20;if(M>30)M=30;
+  if(recs.length>M){toast('Слишком много записей (max '+M+')');return}
+  var status=$('histEditStatus');status.style.color='#9aa7ae';status.textContent='Сохранение…';
+  var oldest=recs.slice().reverse();
+  var keys=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss'];
+  var A={};keys.forEach(function(k){A[k]=[]});
+  for(var i=0;i<M;i++){var r=oldest[i];
+    A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?Math.round(r.dur*60):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_miss[i]=0;
+  }
+  var tasks=[{sub:'text/restore_global/command',payload:'h_count='+recs.length},{sub:'text/restore_global/command',payload:'h_head='+(recs.length%M)}];
+  keys.forEach(function(k){var arr=A[k],i0=0;
+    while(i0<arr.length){var s='',j=i0;while(j<arr.length&&(s+(j>i0?',':'')+arr[j]).length<=240){s+=(j>i0?',':'')+arr[j];j++}if(j==i0){s=String(arr[i0]);j=i0+1}tasks.push({sub:'text/restore_global/command',payload:k+'='+i0+':'+s});i0=j}
+  });
+  var i=0;
+  (function next(){if(i>=tasks.length){status.textContent='Сохранено: '+recs.length+' записей. Плата обновляет историю…';setTimeout(function(){$('histEdit').classList.remove('show')},1000);return}
+    var t=tasks[i];status.textContent='Сохранение… '+(i+1)+' из '+tasks.length;i++;
+    sendRaw(t.sub,t.payload).then(function(){setTimeout(next,40)},function(e){status.style.color='#ffb020';status.textContent='Ошибка: '+(e&&e.message?e.message:'нет связи');setTimeout(next,40)});
+  })();
+}
+$('histEditAdd').onclick=function(){
+  var M=$('histEditStatus')._M||20;
+  if(HIST_RECS.length>=M){toast('Максимум '+M+' записей');return}
+  HIST_RECS.push({t0:Math.floor(Date.now()/1000),dur:0,fb:0,fa:0,hrs:0,peak:0,src:0,end:0});
+  histEditDraw($('histEditStatus'),M);
+  histRecOpen(HIST_RECS.length-1);   /* V16.1: новая запись сразу открывается в popup для ввода полей */
+};
+$('histEditSave').onclick=histEditSave;
+$('histEditClose').onclick=function(){$('histEdit').classList.remove('show')};
+$('histRecOk').onclick=histRecOk;
+$('histRecCancel').onclick=function(){$('histRecEdit').classList.remove('show');HIST_REC_IDX=-1};
+/* ---------- лог действий платы: окно, буфер, скачивание ---------- */
+var BLOG={buf:[],prev:{},conn:''};
+function blogLoad(){
+  try{$('blogShow').value=localStorage.getItem('blogShow')||'50'}catch(e){}
+  try{$('blogKeep').value=localStorage.getItem('blogKeep')||'300'}catch(e){}
+  $('blogShow').onchange=$('blogKeep').onchange=function(){
+    var lo=this.id==='blogShow'?5:10,v=parseInt(this.value,10);
+    if(!isFinite(v)||v<lo)v=lo;if(v>5000)v=5000;this.value=String(v);
+    try{localStorage.setItem(this.id,String(v))}catch(e){}
+    blogRender();
+  };
+  try{BLOG.buf=JSON.parse(localStorage.getItem('blog')||'[]')}catch(e){BLOG.buf=[]}
+  if(!(BLOG.buf instanceof Array))BLOG.buf=[];
+  if(!BLOG.buf.length)blogPush('Лог начат (страница открыта)');
+  blogRender();
+}
+function blogSave(){try{localStorage.setItem('blog',JSON.stringify(BLOG.buf))}catch(e){}}
+function blogPush(s){
+  var d=new Date(),z=function(x){return('0'+x).slice(-2)};
+  BLOG.buf.push(z(d.getDate())+'.'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())+'  '+s);
+  var keep=parseInt($('blogKeep').value,10);if(!isFinite(keep)||keep<10)keep=10;if(keep>5000)keep=5000;
+  if(BLOG.buf.length>keep)BLOG.buf=BLOG.buf.slice(-keep);
+  blogSave();blogRender();
+}
+function blogRender(){
+  var show=parseInt($('blogShow').value,10);if(!isFinite(show)||show<5)show=5;
+  $('blog').textContent=BLOG.buf.length?BLOG.buf.slice(-show).join('\n'):'—';
+  $('blog').scrollTop=$('blog').scrollHeight;
+}
+$('blogClr').onclick=function(){BLOG.buf=[];blogSave();blogRender();blogPush('Лог очищен')};
+$('blogDl').onclick=function(){
+  if(!BLOG.buf.length){toast('Лог пуст');return}
+  var d=new Date(),z=function(x){return('0'+x).slice(-2)};
+  var n='genset-log-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds())+'.log';
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([BLOG.buf.join('\r\n')+'\r\n'],{type:'text/plain;charset=utf-8'}));
+  a.download=n;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},3000);
+};
+blogLoad();
+
+/* V15.9 (п.2, добавлено в панель V15.10): журнал событий платы — выгрузка из RAM ring-буфера.
+   Кнопка Log refresh на плате собирает log_ring[200] в строку и публикует в text_sensor/board_event_log.
+   Панель запрашивает кнопку, ждёт ответ, показывает в окне и/или сохраняет в .log. */
+function boardLogFetch(done,save){
+  if(!ready()){toast('Нет связи');return}
+  if(!boardOnline()){toast('Плата не на связи');return}
+  $('boardLogHint').textContent='Запрашиваем журнал у платы…';
+  V['text_sensor/board_event_log']=null;V['sensor/board_event_log']=null;
+  sendRaw('button/log_refresh/command','PRESS');
+  var n=0,iv=setInterval(function(){
+    var d=gTxt('board_event_log');
+    if(d!==null&&d!==undefined){clearInterval(iv);
+      $('boardEventLog').textContent=d||'(журнал пуст)';
+      $('boardLogHint').textContent='';
+      if(save){
+        var dt=new Date(),z=function(x){return('0'+x).slice(-2)};
+        var nm='genset-board-'+dt.getFullYear()+z(dt.getMonth()+1)+z(dt.getDate())+'-'+z(dt.getHours())+z(dt.getMinutes())+z(dt.getSeconds())+'.log';
+        var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'text/plain;charset=utf-8'}));a.download=nm;
+        document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},3000);
+        toast('Журнал сохранён: '+nm);
+      }
+      if(done)done(d);
+    }else if(++n>60){clearInterval(iv);$('boardLogHint').textContent='Плата не ответила за 9 с. Попробуйте ещё раз.';toast('Плата не ответила за 9 с')}
+  },150);
+}
+$('boardLogDl').onclick=function(){boardLogFetch(null,true)};
+$('boardLogRefresh').onclick=function(){boardLogFetch(null,false)};
+$('boardLogClr').onclick=function(){
+  if(!ready()){toast('Нет связи');return}
+  ask('Очистить журнал на плате?','Записи во flash будут удалены безвозвратно (на самой плате).',function(){
+    sendRaw('button/log_clear/command','PRESS');$('boardEventLog').textContent='(журнал очищен)';toast('Журнал очищен')
+  })
+};
+/* V16.5: кнопка «Перезагрузка платы» — publish в button/restart_board/command (кнопка name "Restart board").
+   V18.2: после отправки — оверлей «плата перезагружается» до возвращения платы на связь
+   (boardOnline() + boardAlive(): статус online и свежий heartbeat/события SSE) или 90 с. */
+$('boardRestartBtn').onclick=function(){
+  if(!ready()){toast('Нет связи');return}
+  ask('Перезагрузить плату?','Связь прервётся на ~30 с. Убедитесь, что двигатель остановлен — при рестарте реле зажигания и Remote сбросятся.',function(){
+    sendRaw('button/restart_board/command','PRESS');
+    toast('Команда рестарта отправлена');
+    busyShow('Плата перезагружается…','связь восстановится автоматически');
+    var t0=Date.now();
+    BUSY.iv=setInterval(function(){
+      if(boardOnline()&&boardAlive()){busyHide();toast('Плата загрузилась')}
+      else if(Date.now()-t0>90000){busyHide();toast('Плата не вернулась за 90 с. Проверьте питание платы и подключение к сети, обновите страницу.')}
+    },3000);
+  });
+};
+
+
+/* V15.9 (п.22, добавлено в панель V15.10): cloud OTA по MQTT — отправляем URL в text_sensor/ota_url.
+   Плата проверяет preconditions (двигатель остановлен, MQTT жив, батарея ≥11 В, URL HTTPS) и сама
+   скачивает прошивку. Результат — в notify_send и журнале платы.
+   V18.8: перед отправкой ссылка приводится к виду, который умеет скачать плата:
+   — страница файла GitHub (github.com/<user>/<repo>/blob/…) → прямая raw-ссылка
+     raw.githubusercontent.com (плата следует редиректам, но raw-ссылка надёжнее — без лишнего
+     перехода и 10-минутного кэша github.com);
+   — http:// → https:// (плата принимает только HTTPS);
+   — www.github.com → github.com. Ссылки Releases (github.com/…/releases/download/…) остаются
+     как есть — редиректы платой следуют (follow_redirects, лимит 5). */
+function otaNormUrl(u){
+  u=u.replace(/^http:\/\//i,'https://').replace(/^https:\/\/www\.github\.com/i,'https://github.com');
+  var m=u.match(/^https:\/\/github\.com\/([^\/?#]+)\/([^\/?#]+)\/blob\/([^\/?#]+)\/(.+?)(?:[?#].*)?$/i);
+  if(m)u='https://raw.githubusercontent.com/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+m[4];
+  return u;
+}
+window.otaNormUrl=otaNormUrl;   /* V18.8: наружу — отладка из консоли и автопроверки */
+$('otaUrlGo').onclick=function(){
+  if(!ready()){toast('Нет связи с брокером');return}
+  if(!boardOnline()){toast('Плата не на связи');return}
+  var raw=$('otaUrlInp').value.trim();
+  var u=otaNormUrl(raw);
+  if(!u){$('otaUrlSt').textContent='Введите URL файла прошивки';$('otaUrlSt').style.color='#ffb0a8';return}
+  if(u.indexOf('https://')!==0){$('otaUrlSt').textContent='URL должен начинаться с https://';$('otaUrlSt').style.color='#ffb0a8';return}
+  if(g('binary_sensor/running')==='ON'){$('otaUrlSt').textContent='Остановите двигатель перед обновлением';$('otaUrlSt').style.color='#ffb0a8';return}
+  var md5=$('otaMd5Inp').value.trim().toLowerCase().replace(/[^0-9a-f]/g,'');
+  if(md5 && md5.length!==32){$('otaUrlSt').textContent='MD5 должен быть 32 hex-символа';$('otaUrlSt').style.color='#ffb0a8';return}
+  var payload=md5?JSON.stringify({url:u,md5:md5}):u;
+  ask('Отправить прошивку на плату?','Плата скачает '+u+(md5?' с указанным MD5.':' (MD5 будет взят из URL+.md5).')+(u!==raw?' Ссылка преобразована в прямую (raw).':'')+' Плата проверит условия (двигатель остановлен, MQTT жив, батарея ≥11 В). После записи — перезагрузка, управление недоступно около минуты. Отказ — в уведомлении и журнале.',function(){
+    var ok=mqttPublish(cfg.prefix+'/text_sensor/ota_url/command',payload);
+    if(ok){$('otaUrlSt').textContent='Команда отправлена. Плата проверит условия и начнёт загрузку. Результат — в уведомлении и журнале платы.';$('otaUrlSt').style.color='#8ff0be';toast('Команда cloud OTA отправлена')}
+    else{$('otaUrlSt').textContent='Команда не отправлена (нет связи с брокером)';$('otaUrlSt').style.color='#ffb0a8'}
+  });
+};
+
+/* ---------- уведомления ---------- */
+var NTL={alarm:'Авария',mains_off:'Отключение ЭЭ',mains_on:'Восстановление ЭЭ',start:'Пуск двигателя',stop:'Остановка двигателя',mode:'Переключение режима',history:'Новая запись в истории',ign_idle:'Отключение зажигания по бездействию'};   /* V18.5 (п.6): +ign_idle */
+function openNtf(){$('ntf').classList.add('show');render()}
+Array.prototype.forEach.call(document.querySelectorAll('#ntf .tog'),function(t){
+  t.onclick=function(){
+    if(!ready())return;
+    var n=t.dataset.n,on=g('switch/notify_'+n)==='ON';
+    send('switch/notify_'+n+'/command',on?'OFF':'ON','Уведомление «'+NTL[n]+'»: '+(on?'выключено':'включено'));
+  };
+});
+$('ntfTest').onclick=function(){if(!ready())return;send('button/notify_test/command','PRESS','Тестовое уведомление отправлено')};
+$('ntfClose').onclick=function(){$('ntf').classList.remove('show')};
+
+/* ---------- пароль на настройки и уведомления (не сохраняется) ---------- */
+/* Это блокировка от случайных изменений: файл страницы читается целиком, поэтому настоящая защита это пароли платы и брокера. */
+var PIN_H=939092679;
+function hh(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h>>>0}
+var pinFail=0,pinLock=0,pinNext=null;
+function pinGate(title,next){
+  pinNext=next;$('pinT').textContent=title;$('pinIn').value='';$('pinErr').textContent='';
+  $('pin').classList.add('show');setTimeout(function(){$('pinIn').focus()},50);
+}
+function pinClose(){$('pinIn').value='';pinNext=null;$('pin').classList.remove('show')}
+function pinCheck(){
+  var now=Date.now();
+  if(now<pinLock){$('pinErr').textContent='Слишком много попыток. Подождите '+Math.ceil((pinLock-now)/1000)+' с.';$('pinIn').value='';return}
+  var v=$('pinIn').value;$('pinIn').value='';
+  if(hh('gw-lock:'+v)===PIN_H){pinFail=0;var f=pinNext;pinClose();if(f)f()}
+  else{pinFail++;if(pinFail>=5){pinLock=Date.now()+30000;pinFail=0;$('pinErr').textContent='Неверно. Ввод заблокирован на 30 с.'}else $('pinErr').textContent='Неверный пароль'}
+}
+$('pinOk').onclick=pinCheck;$('pinNo').onclick=pinClose;
+$('pinIn').addEventListener('keydown',function(e){if(e.key==='Enter')pinCheck()});
+
+/* ---------- настройки платы и подключения ---------- */
+var SETUP=[
+ {sec:'Параметры генератора',rows:[
+  {t:'num',k:'fuel_tank_l',lb:'Объём бака, л',min:1,max:1000,step:1,hint:'Объём бака в литрах (по умолчанию 232). По нему считаются остаток в литрах и средний расход в л/ч.'},
+  {t:'num',k:'fuel_sensor_error',lb:'Погрешность датчика топлива, %',min:0,max:20,step:1,hint:'Показания датчика уровня топлива могут расходиться на эту величину даже в покое, без пусков и заправок (по умолчанию 5 %). Расход считается только по записям, где уровень упал больше чем на эту величину; меньшие изменения трактуются как шум.'}]},
+ {sec:'Настройки платы',rows:[
+  {t:'sub',name:'Подключение к сети (Ethernet/Wi-Fi)',rows:[
+   {t:'sel',k:'net_priority',lb:'Приоритет канала',opts:[['ethernet','Ethernet сначала'],['wifi','Wi-Fi сначала']],hint:'Wi-Fi сначала: плата держится за Wi-Fi, даже если через него нет интернета (для локального управления рядом с боксом). Ethernet сначала: основной канал — кабель, Wi-Fi — резерв при потере связи с брокером.'},
+   {t:'num',k:'net_eth_down',lb:'Нет связи по Ethernet, сек',min:10,max:300,step:10,hint:'Приоритет Ethernet: сколько секунд не отвечать брокер по кабелю, прежде чем плата перейдёт на Wi-Fi.'},
+   {t:'num',k:'net_wifi_hold',lb:'Держаться Wi-Fi, мин',min:10,max:1440,step:10,hint:'Как долго работать через Wi-Fi, прежде чем проверить Ethernet.'},
+   {t:'num',k:'net_wifi_fail',lb:'Нет связи по Wi-Fi, сек',min:30,max:600,step:10,hint:'Приоритет Ethernet: сколько секунд не отвечать брокер через Wi-Fi, прежде чем вернуться на кабель.'}]},
+  {t:'sub',name:'Состояние при перезапуске платы',rows:[
+   {t:'sw',k:'remember_state',lb:'Запоминать состояние при перезапуске',hint:'Реле зажигания, Remote и подогрева возвращаются в прежнее положение после пропадания и возвращения питания платы.'}]},
+  /* V18.5 (п.1): раздел «Контроллер». Ключи = slug имён сущностей («Stop after engine stop» →
+     stop_after_engine_stop, «Manual on start» → manual_on_start) — урок V18.3. */
+  {t:'sub',name:'Контроллер',rows:[
+   {t:'sw',k:'show_controller_state',lb:'Показывать состояние контроллера',hint:'V19.0.0 (п.1): строка «Состояние контроллера: …» под кнопками управления на главной странице (в блоке с «Порядком запуска и остановки»). Включена по умолчанию; выключение прячет строку с главной страницы — состояние контроллера остаётся в «Сервисе» (Статус) и на брокере (text_sensor/status).'},
+   {t:'sw',k:'stop_after_engine_stop',lb:'Stop после остановки двигателя',hint:'Как бы двигатель ни заглох — Stop, автостоп в Auto, авария, — через 2 с плата жмёт катушку Stop: контроллер в Stop.'},
+   {t:'sw',k:'manual_on_start',lb:'Включать Manual при команде Start',hint:'Start из режима Stop контроллер не принимает: плата включит Manual сама и через 1,5 с отправит Start.'}]},
+  /* V18.1: раздел «Управление Зажиганием» — защита АКБ от забытого зажигания. ignition_idle_min
+     редактируется, только когда автоотключение включено (см. r.en в buildRows).
+     V18.3: ключи = object_id прошивки (slug ИМЕНИ сущности), а не yaml-id: у сущностей «Ignition
+     idle off/min» object_id = ignition_idle_off/ignition_idle_min, а ключи ign_idle_* уводили
+     команды и состояния в несуществующие топики — тумблер «не работал» (панель и страница платы). */
+  {t:'sub',name:'Управление Зажиганием',rows:[
+   {t:'sw',k:'ignition_idle_off',lb:'Отключать зажигание по бездействию',hint:'Защита аккумулятора от забытого зажигания: если зажигание включено вручную, двигатель не запущен и от приложения или локальной страницы нет ни одной команды N минут (настройка ниже), плата сама выключает зажигание — с уведомлением и записью в журнале платы. Действие — любая команда: зажигание, Remote, подогрев, Start/Stop/Auto/Manual, «Опросить сейчас», смена настроек по MQTT — она сбрасывает отсчёт. Автоотключение не срабатывает: пока двигатель работает; во время паузы после остановки (её завершит штатный механизм); когда зажигание поднял сам опрос контроллера (опрос всегда сам его выключает); в «Сервисе» (вы рядом с платой). После перезапуска платы с восстановленным зажиганием («Запоминать состояние») отсчёт идёт от загрузки. При привязке Remote к зажиганию Remote снимается вместе с зажиганием, как при ручном выключении. По умолчанию выключено.'},
+   {t:'num',k:'ignition_idle_min',lb:'Минут бездействия до отключения (N)',min:1,max:240,step:1,en:function(){return g('switch/ignition_idle_off')==='ON'},enMsg:'Сначала включите «Отключать зажигание по бездействию».',hint:'Сколько минут после ручного включения зажигания (или после последней команды со стороны приложения) оно должно оставаться включённым, если двигатель так и не запустился. 1–240 минут, по умолчанию 30. Отсчёт сбрасывается каждой командой: включили зажигание и не трогали панель N минут — плата снимет его сама и пришлёт уведомление «Зажигание отключено по бездействию».'}]},
+  /* V17.4: подраздел «Управление Remote». remote_hide_main зависит от remote_bind_ignition — строка
+     редактируется, только когда привязка включена (см. r.en в buildRows). */
+  {t:'sub',name:'Управление Remote',rows:[
+   {t:'sw',k:'remote_bind_ignition',lb:'Привязать Remote к зажиганию',hint:'Включено: реле Remote работает вместе с зажиганием — включается при включении зажигания и снимается при его выключении, включая плановые опросы, когда плата сама поднимает зажигание. Ручное включение Remote по-прежнему возможно только при включённом зажигании. Выключено: как раньше — Remote включается вручную, снимается сам при выключении зажигания. Привязка хранится в памяти платы и переживает перезапуск; «Запоминать состояние при перезапуске» восстанавливает Remote только вместе с зажиганием. Внимание: при привязке контроллер после подачи зажигания видит вход Remote уже активным — перед эксплуатацией проверьте на столе (инструкция 6), что контроллер при этом сам не запускает двигатель; если запускает — привязку включать не нужно.'},
+   {t:'sw',k:'remote_hide_main',lb:'Скрывать тумблер Remote на главной странице',en:function(){return g('switch/remote_bind_ignition')==='ON'},enMsg:'Сначала включите «Привязать Remote к зажиганию»: скрытие тумблера имеет смысл только при привязке.',hint:'Строка «Разрешение Remote» пропадает с главной страницы: если Remote привязан к зажиганию, отдельный тумблер не нужен — Remote следует за зажиганием сам. Пока привязка выключена, настройка неактивна (серый тумблер). Состояние Remote по-прежнему видно в диагностике и на брокере (топик switch/remote_enable). V17.7: при выключении привязки скрытие сбрасывается само — и строка возвращается на главную, и тумблер этой настройки уходит в выкл., чтобы при повторном включении привязки строка не пропадала снова неожиданно.'},
+   {t:'sw',k:'remote_hide_note',lb:'Показывать сноску Remote на главной странице',en:function(){return g('switch/remote_hide_main')==='ON'},enMsg:'Сначала включите «Скрывать тумблер Remote на главной странице»: сноска заменяет скрытый тумблер.',hint:'Под блоком кнопок управления двигателем появляется тихая строка «Remote: Включено (авто)» — текущее состояние Remote и пометка «(авто)»: Remote следует за зажиганием. Текст мелкий и приглушённый, на кнопку управления не похож; при наведении — пояснение. Без сноски скрытый тумблер исчезает совсем: состояние остаётся только в «Сервисе» (диагностика) и на брокере. V19.0.0 (п.4): сноска выключается ВМЕСТЕ со скрытием тумблера (в том числе при сбросе скрытия выключенной привязкой — прошивка гасит сноску сама). Включена по умолчанию.'}]},
+  {t:'sub',name:'Время',rows:[
+   {t:'btn',full:1,lb:'Обновить время платы и контроллера',cmd:'button/time_refresh/command',ok:'Обновление времени запущено: статус и строки ниже обновятся',busy:'time',hint:'V19.0.0 (п.5): сначала читаются часы контроллера — самый долгий шаг: при выключенном зажигании плата включит его сама и погасит в конце (если включала сама и вы не давали команд последние 10 с), затем полный цикл Modbus; NTP запрашивается после контроллера. В конце обе строки времени перечитываются в один момент. Каждый шаг виден в строке «Статус синхронизации времени» ниже.'},
+   {t:'txt',k:'ctl_time_status',lb:'Статус синхронизации времени',hint:'V19.0.0 (п.5-6): пошаговый статус кнопок «Обновить время платы и контроллера» и «Записать время платы в контроллер»: включение зажигания, чтение часов контроллера, запрос NTP, вердикт записи. Для записи времени сюда же пишется дамп регистров 72-78 «записано=прочитано» — полный лог ответа контроллера для дебага (копия в журнале платы).'},
+   {t:'txt',k:'board_time',lb:'Время платы',hint:'Время платы и его источник (NTP / контроллер / вручную). Им датируются история, уведомления и окна опроса.'},
+   {t:'txt',k:'ctl_time',lb:'Время контроллера',hint:'Часы контроллера (регистры 72–78), ходят от батарейки без интернета. После записи сравните с временем платы.'},
+   {t:'sw',k:'time_ntp_sync',lb:'Синхронизация по NTP (интернет)',hint:'Включено по умолчанию: при доступном интернете плата держит время по NTP-серверу. Выключите, если сеть должна пользоваться только другими источниками (контроллер, ручная установка) — например, когда роутер отдаёт неверное время.'},
+   {t:'sw',k:'time_controller_backup',lb:'Резервное время от контроллера',hint:'Включено по умолчанию: пока контроллер отвечает по RS485, плата сверяет с ним часы, когда NTP недоступен или выключен, и правит расхождение больше 1,5 мин. Именно это спасает датировку записей истории при отсутствии интернета: до V16.8 такие записи оставались вообще без времени.'},
+   {t:'sel',k:'time_priority',lb:'Приоритет источников',opts:[['Сначала NTP (интернет)','Сначала NTP (интернет)'],['Сначала контроллер','Сначала контроллер (резерв главнее)']],hint:'«Сначала NTP»: интернет-время главнее, контроллер подхватывает только при недоступном или выключенном NTP. «Сначала контроллер»: часы контроллера главнее всегда — каждый SNTP-синхронизация немедленно откатывается к времени контроллера. Полезно, если у контроллера заведомо точное время, а канал интернета вызывает сомнения.'},
+   {t:'dt',k:'time_manual',lb:'Установить время платы вручную',btn:'Применить',cmd1:'text/time_manual/command',cmd2:'button/time_manual_apply/command',ok:'Время платы: команда применена',hint:'Дата и время выбираются в нативных полях календаря и часов (с секундами) — набирать вручную не нужно. Применяется мгновенно; источник в строке «Время платы» станет «вручную», пока не подхватится NTP или контроллер. Пригодится при первом включении платы без интернета: выставьте время, затем запишите его в контроллер кнопкой ниже.'},
+   {t:'btn',full:1,lb:'Записать время платы в контроллер',cmd:'button/ctl_time_write/command',ok:'Команда записи времени отправлена: статус — в строке «Статус синхронизации времени» выше',hint:'Пишет текущее время платы в часы контроллера: 7 регистров 72–78 функцией 06H (запись одиночного регистра — она заявлена в протоколе HGM6100N, но таблица записываемых регистров производителем не опубликована, поэтому запись — проверочный эксперимент). V19.0.0 (п.6): при выключенном зажигании плата включит его сама и погасит в конце; исход виден в строке «Статус синхронизации времени» выше, полный дамп всех 7 регистров «записано=прочитано» — там же и в журнале платы: если контроллер запись не принял, дамп покажет, какие регистры вернулись со старыми значениями.'}]},
+  {t:'sub',name:'Опрос контроллера по расписанию',rows:[
+   {t:'sw',k:'poll_enabled',lb:'Опрашивать контроллер',hint:'Общий выключатель. Плата сама включает зажигание, читает данные контроллера, отправляет уведомления о новых событиях и выключает зажигание. Если зажигание уже включено, а также если вы управляете генератором во время опроса, плата ничего не выключает. Частота и окна времени задаются в интервалах ниже — их до четырёх, каждый со своей частотой и окном; опрос идёт, когда активен хотя бы один интервал. Неиспользуемые интервалы выключайте — выключенный интервал своё окно не открывает.'},
+   {t:'sw',k:'poll_on_boot',lb:'Опрос контроллера после запуска платы',en:function(){return g('switch/poll_enabled')==='ON'},enMsg:'Сначала включите «Опрашивать контроллер»: это общий выключатель опросов, он распространяется и на первый опрос после запуска.',hint:'После запуска или перезагрузки платы (в том числе после OTA-обновления) она сама делает первый опрос контроллера, не дожидаясь ближайшего окна расписания: включает зажигание (если оно выключено), ждёт ответа, даёт контроллеру отработать «Держать зажигание, с» секунд, сохраняет показатели и выключает зажигание. Правила безопасности те же: если зажигание уже включено или контроллер запитан снаружи (повернут ключ), опрос пропускается — плата не трогает зажигание, которым управляет кто-то другой; если во время опроса нажата любая команда, опрос отпускает зажигание. Результаты плата публикует в брокер, поэтому сначала ждёт подключения к нему до 90 с; без интернета опрос всё равно выполняется — данные сохранятся в памяти платы и уйдут в брокер после подключения. Полезно после перезагрузки по питанию или OTA: панель сразу показывает свежие данные, а не последние сохранённые.'},
+   {t:'num',k:'poll_duration',lb:'Держать зажигание, с',min:30,max:600,step:10,hint:'Сколько секунд после ответа контроллера плата читает его данные (общая для всех интервалов).'},
+   {t:'num',k:'poll_keep_ign_min',lb:'Не отключать зажигание, если интервал меньше, мин',min:0,max:60,step:1,hint:'После опроса зажигание обычно выключается. Если ближайший опрос среди интервалов, чьё окно сейчас активно, наступит в пределах этого числа минут — зажигание останется включённым, чтобы не щёлкать реле и не обесточивать контроллер лишний раз. 0 — всегда выключать.'},
+   {t:'txt',k:'poll_status',lb:'Состояние опроса',hint:'Ближайший опрос среди активных интервалов. Окно «с…до» действует до часа «до», не включая его (7–8 — это 7:00).'},
+   {t:'btn',lb:'Опросить сейчас',cmd:'button/poll_now/command',ok:'Опрос запущен: данные контроллера появятся через несколько секунд',busy:'poll',hint:'V19.0.0 (п.7): ручной опрос обновляет данные и сбрасывает таймеры всех интервалов и при ВКЛЮЧЁННОМ зажигании — плата читает контроллер внеочередным циклом Modbus, не трогая зажигание (если оно включено вручную или ключом). При выключенном зажигании плата включает его сама, читает данные и выключает, как в плановом опросе.'},
+   {t:'sub',name:'Интервал 1',sw_k:'poll_1_enabled',rows:[
+    {t:'num',k:'poll_1_min',lb:'Как часто, мин',min:1,max:1440,step:1,hint:'Плата опрашивает контроллер, когда истёк срок и текущий час платы внутри окна «с часа…до часа». Интервал срабатывает только внутри своего окна: если оно закрылось — таймер досчитывает, но опрос не идёт, а при открытии окна опрос происходит сразу. Например: днём каждые 30 мин, ночью каждые 6 ч — это интервалы 1 и 2.'},
+    {t:'num',k:'poll_1_from',lb:'С часа',min:0,max:23,step:1},
+    {t:'num',k:'poll_1_to',lb:'До часа',min:1,max:24,step:1,hint:'Действует с часа «С часа» до наступления этого часа (час «до» уже вне окна). Одинаковые значения — круглосуточно.'}]},
+   {t:'sub',name:'Интервал 2',sw_k:'poll_2_enabled',rows:[
+    {t:'num',k:'poll_2_min',lb:'Как часто, мин',min:1,max:1440,step:1,hint:'По умолчанию выключен. Второй независимый интервал со своей частотой и окном.'},
+    {t:'num',k:'poll_2_from',lb:'С часа',min:0,max:23,step:1},
+    {t:'num',k:'poll_2_to',lb:'До часа',min:1,max:24,step:1,hint:'Действует с часа «С часа» до наступления этого часа (час «до» уже вне окна). Одинаковые значения — круглосуточно.'}]},
+   {t:'sub',name:'Интервал 3',sw_k:'poll_3_enabled',rows:[
+    {t:'num',k:'poll_3_min',lb:'Как часто, мин',min:1,max:1440,step:1,hint:'По умолчанию выключен. Третий независимый интервал со своей частотой и окном.'},
+    {t:'num',k:'poll_3_from',lb:'С часа',min:0,max:23,step:1},
+    {t:'num',k:'poll_3_to',lb:'До часа',min:1,max:24,step:1,hint:'Действует с часа «С часа» до наступления этого часа (час «до» уже вне окна). Одинаковые значения — круглосуточно.'}]},
+   {t:'sub',name:'Интервал 4',sw_k:'poll_4_enabled',rows:[
+    {t:'num',k:'poll_4_min',lb:'Как часто, мин',min:1,max:1440,step:1,hint:'По умолчанию выключен. Четвёртый независимый интервал со своей частотой и окном.'},
+    {t:'num',k:'poll_4_from',lb:'С часа',min:0,max:23,step:1},
+    {t:'num',k:'poll_4_to',lb:'До часа',min:1,max:24,step:1,hint:'Окно по времени платы. Одинаковые значения означают круглосуточно.'}]}]},
+  {t:'sub',name:'История запусков',rows:[
+   {t:'num',k:'history_max',lb:'Записей в истории запусков',min:10,max:30,step:1,hint:'Сколько последних запусков хранить на плате (10–30, по умолчанию 20). При уменьшении значения старые записи сверх нового лимита остаются в памяти до перезаписи кольцом, но не показываются. Больше 30 плата не хранит — массивы рассчитаны на 30.'},
+   {t:'btnAsk',k:'clear_history',lb:'Очистить историю запусков',cmd:'button/clear_history/command',ask:'Все записи запусков будут удалены из памяти платы.',ok:'История очищена',hint:'Удаляет записи истории на плате. Моточасы, аварии и средняя длительность обновятся после ответа платы.'},
+   {t:'btnDlg',lb:'Редактор истории',fn:'openHistEditor',hint:'Открывает модальный редактор записей истории: добавить, удалить, изменить поля (дата, длительность, топливо, моточасы, пик, источник, тип остановки). Правки замещают текущую историю на плате через restore_global — плата сама обновит историю и статистику.'}]}]},
+ {sec:'Двигатель',rows:[
+  {t:'sub',name:'Подогрев двигателя',rows:[
+   {t:'sw',k:'heater_off_run',lb:'Отключать на работающем двигателе',hint:'Включено по умолчанию: при запуске двигателя реле подогрева снимается, а после остановки и паузы («Пауза после остановки двигателя» ниже) включается обратно — если подогрев был включён вручную до старта.'},
+   /* V17.4: второй пункт «Подогрева двигателя» — снятие реле, пока городской сети нет. */
+   {t:'sw',k:'heater_no_mains_off',lb:'Отключать при отсутствии городской сети',hint:'Включено по умолчанию: когда контроллер сообщает «сети нет», реле подогрева снимается — и в автомате, и при ручном включении. Подогреватель питается от городской вилки, поэтому при пропавшей сети включённое реле либо бесполезно, либо отдаёт подогреватель на питание от генератора, если дом переключён на него. Состояние сети видно плате только когда контроллер отвечает (зажигание, плановый опрос, «Сервис»), поэтому «сети нет» держится до подтверждения «сеть в норме» свежими данными; вручную включённый подогрев возвращается, как только сеть подтвердилась. Если плановые опросы не настроены, плата узнаёт о пропавшей сети лишь в окне опроса или при включённом зажигании.'},
+   {t:'sw',k:'heater_auto',lb:'Включать автоматически по температуре ОЖ',hint:'Пока двигатель не работает, подогрев включён, когда температура охлаждающей жидкости ниже порога включения, и выключается при достижении порога отключения (гистерезис между ними, чтобы реле не щёлкало на границе). Температура обновляется во время автоопроса. Пока включён автомат, ручное включение и выключение подогрева отклоняется — автомат приоритетнее. Если датчик температуры ОЖ отказал (нет данных), автомат выключает подогрев ради безопасности — 220 В без контроля температуры оставлять нельзя. V17.4: при отсутствии городской сети («Отключать при отсутствии городской сети» выше) автомат подогрев не включает, пока сеть не подтвердится.'},
+   {t:'sw',k:'heater_hide_main',lb:'Скрывать тумблер Подогрев двигателя на главной странице',hint:'Строка «Подогрев двигателя» пропадает с главной страницы. V19.0.0 (п.3): настройка доступна ВСЕГДА — и при выключенном автомате по температуре ОЖ тоже (раньше тумблер был серым до включения автомата, а выключение автомата сбрасывало скрытие). Скрыть ручной тумблер можно по любой причине: подогревом управляет автомат, ручное включение делается со страницы платы или из «Сервиса», либо реле вообще не используется. Состояние подогрева по-прежнему видно в «Сервисе» (диагностика) и на брокере (топик switch/heater), при включённой сноске — тихой строкой под кнопками.'},
+   {t:'sw',k:'heater_hide_note',lb:'Показывать сноску Подогрева на главной странице',en:function(){return g('switch/heater_hide_main')==='ON'},enMsg:'Сначала включите «Скрывать тумблер Подогрев двигателя на главной странице»: сноска заменяет скрытый тумблер.',hint:'Под блоком кнопок управления двигателем появляется тихая строка «Подогрев двигателя: Включено/Выключено» — текущее состояние подогрева; при включённом автомате добавляется пометка «(авто)». Текст мелкий и приглушённый; при наведении — пояснение. V19.0.0 (п.4): сноска выключается ВМЕСТЕ со скрытием тумблера — выключили «Скрывать тумблер Подогрев двигателя», сноска погасла автоматически (без скрытого тумблера сноски не с чем показываться). Включена по умолчанию.'},
+   {t:'num',k:'heat_temp_min',lb:'Порог включения, °C',min:0,max:60,step:1,hint:'Ниже этого порога автоматически включает подогрев (по умолчанию 20 °C).'},
+   {t:'num',k:'heat_temp_max',lb:'Порог отключения, °C',min:1,max:80,step:1,hint:'При достижении этого порога автоматически выключает подогрев (по умолчанию 25 °C). Включение ниже «порога включения», выключение при достижении «порога отключения». Если задать меньше или равно порогу включения, прошивка подставляет «порог включения +2 °C» как страховку от дребезга.'},
+   {t:'num',k:'heat_pause_min',lb:'Пауза после остановки двигателя, мин',min:0,max:60,step:1,hint:'Через столько минут после остановки возвращается ручной подогрев, снятый на время работы (по умолчанию 5).'}]},
+  {t:'sub',name:'Пауза после остановки двигателя',rows:[
+   {t:'num',k:'stop_pause',lb:'Пауза, мин',min:0,max:30,step:1,hint:'После остановки двигателя зажигание не выключается столько минут, чтобы показатели установились (например уровень топлива) и сохранились на плате. Та же пауза откладывает создание записи в истории запусков. Меньше 15 секунд не бывает.'}]}]},
+ /* V15.10 (п.30): раздел «Сервис» — живой опрос сырых регистров контроллера для диагностики.
+    Пока тумблер выключен — сервисные сенсоры не опрашиваются вообще (Modbus-шина свободна).
+    При включении плата сама поднимает зажигание (если оно было выключено) и каждые 3 с опрашивает
+    сырые регистры: сопротивления датчиков, D+, версия контроллера, фазные углы и т.д. При
+    выключении — снимает зажигание, если сама его поднимала. */
+ {sec:'Сервис',rows:[
+  {t:'sw',k:'service_mode',lb:'Живой опрос сырых данных',hint:'Включите на время диагностики. Плата каждые 3 с опрашивает сырые регистры контроллера (сопротивления датчиков, D+, версия, фазные углы и т.д.) и поднимает зажигание, если оно было выключено. В обычной работе выключено — Modbus-шина не нагружается. После перезагрузки платы сервисный опрос не возобновляется.'},
+  {t:'txt',k:'svc_status',lb:'Состояние опроса',hint:'«выключен» / «опрос живой · обновлено N с назад» / «нет ответа контроллера · …». Если контроллер не отвечает — проверьте, что зажигание действительно включено и контроллер ожил после подачи питания. Значения сырых датчиков сохраняются на брокере (retained): после выключения «Сервиса» в панели остаются последние измеренные значения.'},
+  {t:'sub',name:'Датчики (сырые сопротивления)',rows:[
+   {t:'ro',k:'svc_coolant_resist',lb:'Сопротивление датчика ОЖ',unit:'Ом',dec:1,hint:'Сырое сопротивление датчика температуры охлаждающей жидкости (регистр 18). Не зависит от выбранного типа кривой в контроллере — это «истина» датчика. Сравните с таблицей VDO/SGX/SGH, чтобы определить тип: ~287 Ом при +40 °C = VDO; ~1500–2500 Ом при комнатной = китайский NTC (SGX/SGH/SGD). «—» = датчика нет (32766).'},
+   {t:'ro',k:'svc_oil_resist',lb:'Сопротивление датчика давления масла',unit:'Ом',dec:1,hint:'Сырое сопротивление датчика давления масла (регистр 20). «—» = датчика нет.'},
+   {t:'ro',k:'svc_fuel_resist',lb:'Сопротивление датчика уровня топлива',unit:'Ом',dec:1,hint:'Сырое сопротивление датчика уровня топлива (регистр 22). «—» = датчика нет.'}]},
+  {t:'sub',name:'Двигатель (доп.)',rows:[
+   {t:'ro',k:'svc_dplus_voltage',lb:'Напряжение D+ (зарядный генератор)',unit:'В',dec:1,hint:'Напряжение на клемме D+ (регистр 25). На работающем двигателе ~14 В (12-вольтовая бортсеть) или ~28 В (24-вольтовая). На остановленном — 0 В. Если при работающем двигателе D+ близко к 0 — зарядный генератор неисправен.'},
+   {t:'ro',k:'svc_oil_temp',lb:'Температура масла',unit:'°C',dec:0,hint:'Температура моторного масла (регистр 59). Только для контроллеров с соответствующим датчиком; иначе «—».'},
+   {t:'ro',k:'svc_coolant_level',lb:'Уровень охлаждающей жидкости',unit:'%',dec:0,hint:'Уровень ОЖ (регистр 58). «—» = датчика нет.'},
+   {t:'ro',k:'svc_ignition_speed',lb:'Обороты включения зажигания',unit:'об/мин',dec:0,hint:'Порог оборотов, при котором контроллер считает двигатель запущенным (регистр 82).'},
+   {t:'ro',k:'svc_load_pct',lb:'Загрузка (отн. номинала)',unit:'%',dec:1,hint:'Текущая загрузка генератора в процентах от номинала (регистр 33).'},
+   {t:'ro',k:'svc_af_ratio',lb:'Коэффициент air-fuel',dec:2,hint:'Соотношение воздух-топливо (регистр 56). Только для CAN/ECU-версий; на HGM6120NC обычно «—».'}]},
+  {t:'sub',name:'Фазные углы',rows:[
+   {t:'ro',k:'svc_gen_phase_a',lb:'Угол фазы A генератора',unit:'°',dec:0},
+   {t:'ro',k:'svc_gen_phase_b',lb:'Угол фазы B генератора',unit:'°',dec:0},
+   {t:'ro',k:'svc_gen_phase_c',lb:'Угол фазы C генератора',unit:'°',dec:0},
+   {t:'ro',k:'svc_mains_phase_a',lb:'Угол фазы A сети',unit:'°',dec:0},
+   {t:'ro',k:'svc_mains_phase_b',lb:'Угол фазы B сети',unit:'°',dec:0},
+   {t:'ro',k:'svc_mains_phase_c',lb:'Угол фазы C сети',unit:'°',dec:0,hint:'Фазные углы (регистры 92–97). При синхронной сети и генераторе совпадают; рассогласование — проблема чередования.'}]},
+  {t:'sub',name:'Контроллер (версия)',rows:[
+   {t:'txt',k:'svc_controller_info',lb:'Версия контроллера',hint:'SW и HW версии, модель и дата релиза прошивки контроллера (регистры 50, 51, 71, 79–81). Помогает понять, какие функции поддерживаются. Часы контроллера перенесены в «Настройки платы → Время» (V16.8): они нужны всегда, а не только в сервисном режиме.'}]}]}
+];
+var setBuilt=false,setNum=[],setSw=[],setTxt=[],setSel=[],setRO=[];
+function buildRows(rows,det){
+  rows.forEach(function(r){
+    if(r.t==='sub'){
+      var sd=el('details','sec sub'),sm=el('summary');sm.appendChild(el('span','t',r.name));
+      if(r.sw_k){                              // тумблер в summary (интервалы 1–3): не раскрывает спойлер
+        var b=el('button','tog sw-in-sum');b.setAttribute('role','switch');b.setAttribute('aria-checked','false');b.setAttribute('aria-label',r.name);b.appendChild(el('span'));
+        b.onclick=function(e){e.preventDefault();e.stopPropagation();if(!ready())return;var on=g('switch/'+r.sw_k)==='ON';send('switch/'+r.sw_k+'/command',on?'OFF':'ON','«'+r.name+'»: '+(on?'выключено':'включено'))};
+        sm.appendChild(b);setSw.push({k:r.sw_k,b:b});
+      }
+      sd.appendChild(sm);buildRows(r.rows,sd);det.appendChild(sd);return;
+    }
+    var row=el('div','srow');row.appendChild(el('div','lb',r.lb));
+    if(r.t==='sw'){
+      var b=el('button','tog');b.setAttribute('role','switch');b.setAttribute('aria-checked','false');b.setAttribute('aria-label',r.lb);b.appendChild(el('span'));
+      /* V17.4: r.en — настройка доступна, только пока функция возвращает true (зависимость от другой
+         настройки): попытка переключить недоступное показывает enMsg и не отправляет команду; сам
+         тумблер затемняется классом .off при обновлении настроек (см. setSw.forEach ниже). */
+      b.onclick=function(){
+        if(!ready())return;
+        if(r.en&&!r.en()){toast(r.enMsg||'Настройка сейчас недоступна');return}
+        /* V18.3: тумблер настроек с подтверждением платой (sendSw) вместо «выстрелил и забыл». */
+        var on=g('switch/'+r.k)==='ON',want=on?'OFF':'ON';
+        sendSw(r.k,want,'«'+r.lb+'»: '+(on?'выключено':'включено'))};
+      row.appendChild(b);setSw.push({k:r.k,b:b,en:r.en});
+    }else if(r.t==='num'){
+      var w=el('div');w.style.cssText='display:flex;gap:6px;align-items:center';
+      var inp=el('input','sin');inp.type='number';inp.min=r.min;inp.max=r.max;inp.step=r.step;inp.inputMode='numeric';inp.style.cssText='color:#e8edf0;background:#1d2327';
+      var ok=el('button','sbtn','Задать');
+      function apply(){
+        var v=parseFloat(inp.value);
+        if(!isFinite(v)||v<r.min||v>r.max){toast('Допустимо от '+r.min+' до '+r.max);return}
+        if(!ready())return;
+        inp.dataset.dirty='';send('number/'+r.k+'/command',String(v),'«'+r.lb+'»: '+v);inp.blur();
+      }
+      inp.oninput=function(){inp.dataset.dirty='1'};
+      inp.onkeydown=function(e){if(e.key==='Enter')apply()};
+      ok.onclick=apply;w.appendChild(inp);w.appendChild(ok);row.appendChild(w);setNum.push({k:r.k,inp:inp});
+    }else if(r.t==='sel'){
+      /* V16.8: select на своей строке под подписью (как строка ввода времени ниже): длинные
+         русские варианты («Сначала NTP (интернет)») не помещались рядом с подписью и вылезали
+         за край страницы на телефоне. width:100% — выбранный пункт всегда виден целиком. */
+      var sel=el('select','sin');sel.style.cssText='width:100%;height:44px;margin:2px 0 0;padding:0 8px;color:#e8edf0;background:#1d2327';
+      (r.opts||[]).forEach(function(o){var opt=el('option');opt.value=o[0];opt.textContent=o[1];opt.style.color='#e8edf0';opt.style.background='#1d2327';sel.appendChild(opt)});
+      sel.onchange=function(){if(!ready())return;send('select/'+r.k+'/command',sel.value,'«'+r.lb+'»: '+sel.options[sel.selectedIndex].textContent)};
+      row.style.cssText='display:block;padding-top:4px';row.appendChild(sel);setSel.push({k:r.k,e:sel});
+    }else if(r.t==='txt'){
+      var tx=el('div','unit','—');tx.style.cssText='text-align:right;max-width:60%;word-break:break-word';row.appendChild(tx);setTxt.push({k:r.k,e:tx});
+    }else if(r.t==='ro'){
+      /* V15.10 (п.30): только чтение sensor/<k> с единицей unit и знаков dec. Не отправляет команду. */
+      var tx=el('div','unit','—');tx.style.cssText='text-align:right;max-width:60%;word-break:break-word;white-space:nowrap';
+      if(r.unit){var u=el('span','unit',' '+r.unit);u.style.fontSize='12px';u.style.color='#9aa7ae'}
+      row.appendChild(tx);setRO.push({k:r.k,e:tx,unit:r.unit,dec:r.dec||0,kind:r.kind||'sensor'});
+    }else if(r.t==='btn'){
+      /* r.full:1 — кнопка на всю ширину своей строкой, без подписи-дубликата слева (длинные
+         подписи вроде «Записать время платы в контроллер»: у .sbtn white-space:nowrap, в flex-строке
+         рядом с подписью такая кнопка обрезалась за краем страницы).
+         V18.2: r.busy==='poll' — «Опросить сейчас» идёт через pollNow() с оверлеем. */
+      var bb=el('button','sbtn ok',r.lb);bb.onclick=function(){if(!ready())return;
+        if(r.busy==='poll')pollNow();
+        else if(r.busy==='time'){
+          /* V18.5 (п.3): оверлей до обновления строк времени. V19.0.0 (п.5): платой ведётся
+             text_sensor ctl_time_status («Статус синхронизации времени») — прошивка публикует
+             каждый шаг и финальное «готово (ЧЧ:ММ:СС)»; оверлей закрывается на ЛЮБОЙ смене
+             статуса-вердикта. Раньше окно ждало смены строк времени и могло не пропасть, если
+             у платы не было времени (строка «Время платы» не перепубликовалась). Таймаут 60 с:
+             прошивка может включать зажигание и ждать ответа контроллера до 45 с. */
+          var s0=g('text_sensor/ctl_time_status');
+          send(r.cmd,'PRESS',r.ok);
+          busyWatch(function(){var v=g('text_sensor/ctl_time_status');if(!v)return false;
+            if(s0)return v!==s0;                                  /* статус уже был — любая смена (каждый шаг уникален) */
+            return v.indexOf('готово')>=0||v.indexOf('не ответил')>=0},   /* свежий статус: только терминальные строки */
+            'Обновляем время…','Плата не сообщила результат за 60 с: смотрите «Статус синхронизации времени» и журнал платы',60,r.ok);
+        }
+        else send(r.cmd,'PRESS',r.ok)};
+      if(r.full){row.style.cssText='display:block;padding-top:4px';row.firstChild.style.display='none';bb.style.cssText='width:100%'}
+      row.appendChild(bb);
+    }else if(r.t==='btnAsk'){
+      /* V15.5: кнопка-действие с подтверждением (Очистить историю и т.п.). Полная ширина, как .btn. */
+      row.style.cssText='padding-top:4px';
+      var bb=el('button','sbtn',r.lb);bb.style.cssText='width:100%';
+      bb.onclick=function(){if(!ready())return;ask(r.lb+'?',r.ask,function(){send(r.cmd,'PRESS',r.ok)})};
+      row.appendChild(bb);
+    }else if(r.t==='btnDlg'){
+      /* V16: кнопка, открывающая модальное окно (редактор истории). fn — ключ в реестре DLGS. */
+      row.style.cssText='padding-top:4px';
+      var bb=el('button','sbtn',r.lb);bb.style.cssText='width:100%';
+      bb.onclick=function(){if(!ready())return;if(typeof DLGS[r.fn]==='function')DLGS[r.fn]()};
+      row.appendChild(bb);
+    }else if(r.t==='dt'){
+      /* V17.2 (п.2): выбор даты и времени нативными полями календаря/часов (datetime-local) —
+         руками набирать не нужно. Значение «ГГГГ-ММ-ДДTHH:MM:SS» переводится в
+         «ГГГГ-ММ-ДД ЧЧ:MM:SS» и уходит в cmd1 (text/time_manual/command — V17.2: time_manual
+         теперь text-сущность; у text_sensor нет set-эндпоинта, и старая строка 'in' на LOCAL
+         значение не передавала), затем нажимается кнопка cmd2. Кнопка, а не on_value:
+         retained-значение на брокере при перезагрузке платы не применяет старое время повторно. */
+      row.style.cssText='display:block;padding-top:4px';
+      var inp=el('input','in');inp.type='datetime-local';inp.step='1';
+      inp.min='2020-01-01T00:00:00';inp.max='2099-12-31T23:59:59';
+      inp.style.cssText='width:100%;margin:2px 0 8px;color:#e8edf0;background:#1d2327';
+      var bb=el('button','sbtn ok',r.btn||'Применить');bb.style.cssText='width:100%';
+      bb.onclick=function(){
+        if(!ready())return;
+        var v=inp.value;
+        if(!v){toast('Выберите дату и время');return}
+        var val=v.replace('T',' ');if(val.length===16)val+=':00';
+        send(r.cmd1,val,null);send(r.cmd2,'PRESS',r.ok);
+      };
+      row.appendChild(inp);row.appendChild(bb);
+    }
+    det.appendChild(row);
+    /* V18.5 (п.4): подсказки короче 115 символов показываются целиком. Длиннее — сворачиваются:
+       видна первая строка (обрез по целому слову на 115-м символе) с «…» и приглушённой меткой
+       «ещё», весь текст — по тапу на блок; повторный тап сворачивает обратно. Аффорданс ненавязчивый
+       (курсор/метка «ещё»), но понятный. */
+    if(r.hint){
+      var hd=el('div','unit');hd.style.cssText='margin:-2px 0 8px';
+      if(r.hint.length>115){
+        var hCut=r.hint.slice(0,115);
+        var sp=hCut.lastIndexOf(' ');
+        if(sp>60)hCut=hCut.slice(0,sp);
+        var shortTxt=hCut.replace(/[,.;:\s]+$/,'')+'…';
+        hd.textContent=shortTxt;
+        hd.appendChild(el('span','hintMore','ещё'));
+        hd.style.cursor='pointer';
+        hd.onclick=function(){var full=hd.dataset.full==='1';hd.dataset.full=full?'0':'1';hd.textContent=full?shortTxt:r.hint;if(full)hd.appendChild(el('span','hintMore','ещё'));};
+      }else hd.textContent=r.hint;
+      det.appendChild(hd);
+    }
+  });
+}
+function buildSettings(){
+  var box=$('setBox');box.textContent='';setNum=[];setSw=[];setTxt=[];setSel=[];setRO=[];
+  SETUP.forEach(function(sec){
+    var det=el('details','sec'),sum=el('summary',null,sec.sec);det.appendChild(sum);
+    det.setAttribute('data-sec',sec.sec);            /* V13.4: найти «Настройки платы», чтобы перенести в него «Резервная копия данных» */
+    buildRows(sec.rows,det);
+    box.appendChild(det);
+  });
+  var np=box.querySelector('[data-sec="Настройки платы"]'),store=$('dumpStore');   /* V13.4: «Резервная копия данных» — внутрь «Настройки платы» (в конец) */
+  if(np&&store){while(store.firstChild)np.appendChild(store.firstChild)}
+  /* V16.2: «Подключение к брокеру MQTT» — первым вложенным в «Настройки платы» (NET, #mqttStore). */
+  var mq=$('mqttStore');
+  if(np&&mq){while(mq.firstChild){np.insertBefore(mq.firstChild,np.firstChild)}}
+  /* V16.2: «Сервис» — первым вложенным в «Диагностика и прошивка» (#diagSec); становится .sec sub. */
+  var svc=box.querySelector('[data-sec="Сервис"]');
+  if(svc){
+    svc.className='sec sub';
+    var sm=svc.querySelector('summary');if(sm){sm.textContent='';sm.appendChild(el('span','t','Сервис'))}
+    var diag=$('diagSec');if(diag){diag.insertBefore(svc,diag.firstChild)}
+  }
+  /* V16.2: «Настройки платы» — первым разделом на странице настроек. */
+  if(np){box.insertBefore(np,box.firstChild)}
+  setBuilt=true;
+}
+function renderSettings(){
+  if(!setBuilt)return;
+  var ok=!!transport()&&boardOnline();
+  /* V17.4: настройки с зависимостью (r.en) — тумблер затемняется, пока условие не выполнено,
+     состояние при этом продолжит показываться. */
+  setSw.forEach(function(x){var dis=x.en&&!x.en();x.b.setAttribute('aria-checked',g('switch/'+x.k)==='ON');x.b.classList.toggle('off',!ok||!!dis)});
+  setNum.forEach(function(x){
+    if(document.activeElement===x.inp||x.inp.dataset.dirty)return;
+    var v=num('number/'+x.k);if(v!==null)x.inp.value=String(Math.round(v*10)/10);
+  });
+  setSel.forEach(function(x){var v=g('select/'+x.k);if(v)x.e.value=v});
+  setTxt.forEach(function(x){x.e.textContent=gTxt(x.k)||'—'});
+  /* V15.10 (п.30): read-only sensor. kind='sensor' (число) или 'text_sensor' (строка). */
+  setRO.forEach(function(x){
+    var s;
+    if(x.kind==='text_sensor'){s=gTxt(x.k)||''}
+    else{var v=num(x.kind+'/'+x.k);s=(v===null||!isFinite(v))?'—':String(v.toFixed(x.dec))}
+    if(x.unit){x.e.textContent='';x.e.appendChild(T(s));if(s!=='—'){var u=el('span','unit',' '+x.unit);u.style.fontSize='12px';u.style.color='#9aa7ae';x.e.appendChild(u)}}else{x.e.textContent=s}
+  });
+}
+function diagText(){
+  return 'Источник: интернет (брокер '+cfg.host+':'+cfg.port+cfg.path+(cfg.ssl?', wss':', ws')+')\nСостояние: '+(conn.t||conn.s)+'; сообщений получено: '+DBG.mMsgs+'\nЛокальный адрес платы: '+(gTxt('local_ip')||'—')+' (для прямого подключения по сети)\nЗначений в памяти страницы: '+Object.keys(V).length+'; страница по '+location.protocol.replace(':','');
+}
+var diagT=null;
+function openCfg(){
+  $('cHost').value=cfg.host;$('cPort').value=cfg.port;$('cPath').value=cfg.path;$('cUser').value=cfg.user;
+  $('cPass').value=cfg.pass;$('cPref').value=cfg.prefix;$('cSsl').checked=!!cfg.ssl;
+  if(!setBuilt)buildSettings();
+  renderSettings();
+  $('diag').textContent=diagText();clearInterval(diagT);
+  diagT=setInterval(function(){if(!$('cfg').classList.contains('show')){clearInterval(diagT);return}$('diag').textContent=diagText()},1000);
+  $('cfg').classList.add('show');
+}
+/* V15.9 (п.20): единый интерфейс транспорта. Раньше send/sendRaw/diagText дублировались под
+   препроцессорные директивы NET/LOCAL (две копии логики), и вызовы были разбросаны. Теперь
+   Transport — точка доступа: UI-код зовёт Transport.send(...), не зная, какой транспорт активен.
+   Внутри — те же функции, но теперь есть одно место для будущих изменений (например, добавить
+   третий транспорт). Transport.online() заменяет проверку transport()&&boardOnline(). */
+var Transport={
+  send:function(sub,payload,okMsg){return send(sub,payload,okMsg)},
+  sendRaw:function(sub,payload){return sendRaw(sub,payload)},
+  diag:function(){return diagText()},
+  online:function(){return !!transport()&&boardOnline()},
+  start:function(){return startNet()},
+  kind:function(){
+    return 'net';
+  }
+};
+$('gear').onclick=function(){pinGate('Настройки',openCfg)};
+$('bell').onclick=function(){pinGate('Уведомления',openNtf)};
+$('cNo').onclick=function(){$('cfg').classList.remove('show')};
+$('cYes').onclick=function(){
+  var n={host:$('cHost').value.trim(),port:$('cPort').value.trim(),path:$('cPath').value.trim()||'/',user:$('cUser').value.trim(),
+         pass:$('cPass').value,prefix:$('cPref').value.trim().replace(/^\/+|\/+$/g,''),ssl:$('cSsl').checked};
+  if(!n.host||!/^\d+$/.test(n.port)||!n.prefix){toast('Заполните адрес, порт и префикс');return}
+  cfg=n;saveCfg(cfg);toast('Подключение сохранено');V={};mqttClose(false);startNet();
+};
+Array.prototype.forEach.call(document.querySelectorAll('#cfg .in'),function(i){i.addEventListener('keydown',function(e){if(e.key==='Enter')$('cYes').click()})});
+/* Esc закрывает верхнее окно */
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if($('sheet').classList.contains('show'))$('sheet').classList.remove('show');
+  else if($('pin').classList.contains('show'))pinClose();
+  else if($('ntf').classList.contains('show'))$('ntf').classList.remove('show');
+  else $('cfg').classList.remove('show');
+});
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden)return;
+  if(!C.open&&!C.ws&&!C.stop){clearTimeout(C.retry);C.delay=2000;mqttConnect()}
+});
+render();
+if(loadCfg.had){startNet()}
+else{conn={s:'wait',t:'настройте подключение (⚙)'};render();pinGate('Настройки',openCfg)}
+})();
+
+/* ---------- V18.6: PWA «Genset» ---------- */
+/* Брендинг для страницы платы: shell отдаёт web-сервер платы (свой head), поэтому имя «Genset»,
+   меты и favicon создаём из скрипта, если их нет. В интернет-панели они уже в head — просто
+   перепроверяем. */
+(function(){
+  if(document.title!=='Genset')document.title='Genset';
+  function meta(name,content){var e=document.querySelector('meta[name="'+name+'"]');if(!e){e=document.createElement('meta');e.setAttribute('name',name);document.head.appendChild(e)}e.setAttribute('content',content)}
+  meta('theme-color','#0b0e10');
+  meta('mobile-web-app-capable','yes');
+  meta('apple-mobile-web-app-capable','yes');
+  meta('apple-mobile-web-app-status-bar-style','black');
+  meta('apple-mobile-web-app-title','Genset');
+  var fav=document.querySelector('link[rel="icon"]');
+  if(!fav||(fav.getAttribute('href')||'').indexOf('base64')<0){
+    fav=document.createElement('link');fav.rel='icon';fav.type='image/png';fav.sizes='64x64';
+    fav.href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAB3klEQVR42u2aQU7DMBBF3VF2SAFV0G3FikXPwLk4A+fqGViwQmyhqlROwCJSFDWJ7bHnf8dRsw7qe/b/bRxmc9c+uJovcZVfN4HSVxN53/PLgQ/39fkRvGfjL3ERbpWGT2BIfzmf+Oj328eghgTpL+eTOf3x7TfmtuFHz2VBPPQI9Hj6scakg3joEano6F/fn7R/OOcgzNZq1z7me0U8ukujn6Qi/ZCZrH24xKD09/T7XZtWAE8TeI8S+137/fNX37MQLjwMgavwVCYwSZ9TAKrAmB5RAJQAITlAASa9vYCf3rwAxgIeelABLAXIyTEWKEVvIxBJjyiAgUAMPa4Aitcq+clRPRTFb5dBhIL02mKowtbkL7+JZB8zbVWEEB7Q2qcLmNPntFyWQ5/2Pdsk5z64bDGGmfS6HdAeDoOG+fS6HVB9TNDWhN6V+geHFT32RBbsgMnTkRRc/gpeq0DDU0DAnB54qPecKm0PBlLv2vMEcPQMASg9SmBcABC9w73YIpyG4RFChwcrwKFHCdDoHejdKI0eGCEO/bVANxEynBFZGn3HNpxcWd3IWfIm9AVgLr/9DqDpo0qcvAkE+vHc1uzI2XBiq2zKPfRuBTNzq55aLG5iMDda3+/ATYB9/QORWwZYoMB5JQAAAABJRU5ErkJggg==';
+    document.head.appendChild(fav);
+  }
+})();
+/* Манифест: основной — файл manifest.webmanifest рядом с панелью (хостинг с HTTPS: установка как
+   приложение «Genset», офлайн-оболочка через sw.js). Если файла нет (панель открыта одним
+   HTML-файлом с диска или страница платы genset.local) — подставляем встроенный data-URI манифест:
+   то же имя «Genset» и иконка-молния (SVG, как в PNG-иконках), standalone. На file:// fetch
+   невозможен — fallback подставляется сразу. */
+(function(){
+  function fallbackManifest(){
+    if(document.querySelector('link[data-manifest-fallback]'))return;
+    var svg='%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 192 192%22%3E%3Crect width=%22192%22 height=%22192%22 rx=%2234%22 fill=%22%231d2327%22/%3E%3Crect x=%226%22 y=%226%22 width=%22180%22 height=%22180%22 rx=%2230%22 fill=%22none%22 stroke=%22%232c353b%22 stroke-width=%224%22/%3E%3Cpolygon points=%22120,17 41,104 88,104 72,174 151,80 104,80%22 fill=%22%23ffb020%22/%3E%3C/svg%3E';
+    var m='{"name":"Genset","short_name":"Genset","start_url":".","display":"standalone","background_color":"#0b0e10","theme_color":"#0b0e10","icons":[{"src":"data:image/svg+xml,'+svg+'","sizes":"192x192","type":"image/svg+xml"}]}';
+    var e=document.createElement('link');e.rel='manifest';e.href='data:application/manifest+json,'+m;e.setAttribute('data-manifest-fallback','1');document.head.appendChild(e);
+  }
+  var l=document.querySelector('link[rel=manifest]');
+  if(l&&location.protocol!=='file:'){
+    fetch(l.href).then(function(r){if(!r.ok)fallbackManifest()}).catch(fallbackManifest);
+  }else fallbackManifest();
+})();
+/* Service worker — офлайн-оболочка и установка. Регистрируется только в защищённом контексте
+   (https:// или localhost/127.0.0.1): браузер не даёт SW на file:// и на http://genset.local —
+   там панель работает как раньше, брендинг «Genset» обеспечивает fallback-манифест выше.
+   V18.6.2: параметр ?v= в адресе sw.js — при выпуске новой версии SW меняет URL, поэтому браузер
+   гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
+   держит файлы 10 минут). */
+if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
+  try { navigator.serviceWorker.register('sw.js?v=19.0.1').catch(function(){}) } catch(e){}
+}
+</script>
+</body>
+</html>
