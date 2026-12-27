@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.0.1">
+<link rel="manifest" href="manifest.webmanifest?v=19.3.2">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -242,6 +242,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
     <div class="hidN" id="hidN" style="display:none">
       <div class="hidn" id="hidNR" style="display:none"></div>
       <div class="hidn" id="hidNH" style="display:none"></div>
+      <div class="hidn" id="hidNA" style="display:none"></div>
     </div>
     <!-- V18.5 (п.8): «Состояние контроллера» под карточкой управления — после сносок
          «Remote: … (авто)» / «Подогрев двигателя: … (авто)» (порядок по запросу эксплуатации).
@@ -305,7 +306,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.0.1</div>
+<div class="uiVer">Версия интерфейса — 19.3.2</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -349,6 +350,22 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
     <div class="unit" style="margin-top:4px">Если указать MD5 — плата возьмёт его из поля (sidecar-файл <code>.md5</code> на сервере не нужен; регистр в поле не важен — панель приведёт к строчным). Если оставить пустым — плата попробует скачать <code>URL+.md5</code>: положите рядом с прошивкой файл, где первыми 32 байтами идёт хэш СТРОЧНЫМИ буквами (сверка в прошивке регистрозависимая; перенос строки в конце файла допустим).</div>
     <div class="row" style="margin-top:8px"><button id="otaUrlGo" class="go">Отправить на плату</button></div>
     <div class="unit" id="otaUrlSt" style="margin-top:6px;min-height:16px"></div>
+   </details>
+   <details class="sec sub">
+    <summary><span class="t">Интерфейс</span></summary>
+    <!-- V19.3.0 (п.5/п.6): пароль настроек/уведомлений хранится на плате (по умолчанию 0000) и
+         приходит панелью после подключения (text/panel_pass); до первого значения PIN не
+         запрашивается. Здесь — смена пароля (команда «старый|новый») и сброс интерфейса. -->
+    <div class="unit" style="margin-top:8px">Пароль настроек и уведомлений</div>
+    <div class="unit">Хранится на плате (по умолчанию 0000); панель запоминает его после подключения и хранит только хеш. Длина — 4 цифры.</div>
+    <label class="f" for="uiPassOld">Текущий пароль</label><input class="in" id="uiPassOld" type="text" inputmode="numeric" maxlength="4" autocomplete="off">   <!-- V19.3.1 (п.2): открытым текстом, без скрытого ввода -->
+    <label class="f" for="uiPassNew">Новый пароль</label><input class="in" id="uiPassNew" type="text" inputmode="numeric" maxlength="4" autocomplete="off">   <!-- V19.3.1 (п.2) -->
+    <div class="row" style="margin-top:8px"><button id="uiPassGo" class="go">Сменить пароль</button></div>
+    <div class="unit" id="uiPassSt" style="margin-top:6px;min-height:16px"></div>
+    <div class="unit" style="margin-top:14px;padding-top:10px;border-top:1px solid #2a3138">Сброс интерфейса</div>
+    <div class="unit" style="margin-top:4px">Вернуть веб-страницу или PWA в исходное состояние: очистить сохранённые данные панели (подключение, кэш, пароль) и перезагрузить страницу. Настройки платы остаются на плате. Для подтверждения запрашивается пароль настроек.</div>
+    <div class="row" style="margin-top:8px"><button id="uiResetGo" class="btn" style="width:100%;height:46px;font-size:15px;color:#ffb0a8;border-color:#7a3a34">Сбросить интерфейс</button></div>   <!-- V19.3.1 (п.3): красная -->
+    <div class="unit" id="uiResetSt" style="margin-top:6px;min-height:16px"></div>
    </details>
    <details class="sec sub">
     <summary><span class="t">Диагностика подключения</span></summary>
@@ -415,6 +432,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   <div class="sw"><div><div class="nt">Переключение режима</div><div class="unit">Stop, Manual, Auto</div></div><button class="tog" data-n="mode" role="switch" aria-checked="false" aria-label="Переключение режима"><span></span></button></div>
   <div class="sw"><div><div class="nt">Новая запись в истории запусков</div><div class="unit">со всеми параметрами запуска и двигателя</div></div><button class="tog" data-n="history" role="switch" aria-checked="false" aria-label="Новая запись в истории запусков"><span></span></button></div>
   <div class="sw"><div><div class="nt">Отключение зажигания по бездействию</div><div class="unit">журнал платы пишется всегда; в мессенджер — по этому тумблеру (V18.5)</div></div><button class="tog" data-n="ign_idle" role="switch" aria-checked="false" aria-label="Отключение зажигания по бездействию"><span></span></button></div>
+  <div class="sw"><div><div class="nt">Ошибки программы / несработка функций</div><div class="unit">отказ сценариев времени, таймауты контроллера, запись времени не прошла (V19.3.0, п.4)</div></div><button class="tog" data-n="err" role="switch" aria-checked="false" aria-label="Ошибки программы"><span></span></button></div>
   <div class="unit" style="margin-top:12px">Каждое уведомление начинается со строки «Время: ДД.мм.гггг — чч:мм» — момент фиксации события платой. Если брокер недоступен, уведомление не теряется: плата хранит последние 5 и отправляет их, как только связь восстановится (при перезагрузке платы пул очищается).</div>
   <button class="btn" id="ntfTest" style="width:100%;margin-top:12px;height:46px;font-size:15px">Отправить тестовое уведомление</button>
   <div class="unit" id="ntfNote" style="margin:10px 0 14px;min-height:16px"></div>
@@ -423,7 +441,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
 
 <div class="sheet" id="pin"><div class="box">
   <h3 id="pinT">Введите пароль</h3>
-  <p>Пароль запрашивается каждый раз и нигде не сохраняется.</p>
+  <p>Пароль хранится на плате (по умолчанию 0000) и приходит панелью после подключения; до первого подключения пароль не запрашивается.</p>
   <input class="in" id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:8px">
   <div class="unit" id="pinErr" style="min-height:18px;margin:8px 0 12px;color:#ffb0a8"></div>
   <div class="row"><button id="pinNo">Отмена</button><button id="pinOk" class="go">Войти</button></div>
@@ -690,6 +708,13 @@ function noteFeed(key){
      Во время ожидания рестарта подпись не трогаем (там BUSY.iv, своего текста нет). */
   if(key==='text_sensor/poll_status'||key==='sensor/poll_status'){if(BUSY.rec&&BUSY.rec.poll)busySub(String(V[key]||''))}
   else if((key==='text_sensor/status'||key==='sensor/status')&&BUSY.rec&&!BUSY.rec.poll){var sv=V[key];if(sv&&sv!=='нет данных')busySub('Контроллер: '+sv)}
+  if(key==='text/panel_pass'&&V[key]){var ph=String(hh('gw-lock:'+V[key]));
+    /* V19.3.0 (п.5): пароль настроек/уведомлений пришёл от платы (text/panel_pass). Если он
+       отличается от сохранённого — сохраняем новый хеш; открытые «Настройки» или «Уведомления»
+       закрываем: при следующем открытии PIN запросит новый пароль (требование п.5). */
+    if(ph!==passH()){try{localStorage.setItem('panelPassH',ph)}catch(e){}
+      if($('cfg').classList.contains('show')){$('cfg').classList.remove('show');toast('Пароль интерфейса обновлён платой — при открытии настроек введите новый')}
+      if($('ntf').classList.contains('show')){$('ntf').classList.remove('show');toast('Пароль интерфейса обновлён платой — при открытии уведомлений введите новый')}}}
   if(key==='switch/ignition'){var nv=V[key];if(prevIgn==='OFF'&&nv==='ON')ctlFresh=false;if(nv==='ON'||nv==='OFF')prevIgn=nv}
   else if(key==='text_sensor/status'||key==='sensor/status'){
     var v=V[key];
@@ -868,7 +893,17 @@ function render(){
   nH.style.display=hN?'':'none';
   if(hN){nH.textContent='Подогрев двигателя: '+(g('switch/heater')==='ON'?'Включено':'Выключено')+(g('switch/heater_auto')==='ON'?' (авто)':'');
     nH.title='Тумблер подогрева скрыт настройкой. При включённом автомате подогревом управляет автомат по температуре ОЖ; при выключенном ручные команды идут со страницы платы или из «Сервиса». Состояние также видно на брокере (switch/heater).'}
-  $('hidN').style.display=(rN||hN)?'':'none';
+  /* V19.3.0 (п.1): сноска состояния «Auto по расписанию» — по тумблеру auto_schedule_note и
+     состоянию окна auto_schedule_state (ON/HOLD/OFF от платы); показывается, пока включена сама
+     функция auto_schedule. Remote и Подогрев не затрагиваются — расписание управляет только
+     режимом Auto и зажиганием (в окне). */
+  var aS=$('hidNA'),asSt=g('text_sensor/auto_schedule_state');
+  var asShow=g('switch/auto_schedule_note')==='ON'&&g('switch/auto_schedule')==='ON'&&!!asSt;
+  if(asShow){aS.textContent='Auto по расписанию: '+(asSt==='ON'?'активно (в окне расписания)':asSt==='HOLD'?'завершение — удержание Auto':'ожидание окна');
+    aS.title='Состояние окна «Auto по расписанию» (Настройки платы → Контроллер). В окне расписание само включает зажигание и режим Auto и закрывает их по времени отключения.';
+    aS.style.display='';}
+  else aS.style.display='none';
+  $('hidN').style.display=(rN||hN||asShow)?'':'none';
   /* V19.0.0 (п.1): «Показывать состояние контроллера» (Настройки платы → Контроллер) прячет строку
      «Состояние контроллера: …». По умолчанию включена; пока значение не пришло от платы (медленный
      брокер) строка видна — скрываем только по подтверждённому OFF. */
@@ -1187,7 +1222,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.btn'),function(b){b.onc
 /* ---------- дамп данных (V13.2): скачать/загрузить все настройки и историю ---------- */
 var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1};
 var ENT_DOM={};
-function entDom(k){if(!ENT_DOM._b){ENT_DOM._b=1;var w=function(r){for(var i=0;i<r.length;i++){var e=r[i];if(e.k&&e.t)ENT_DOM[e.k]=e.t==='num'?'number':e.t==='sw'?'switch':e.t==='sel'?'select':null;if(e.sw_k)ENT_DOM[e.sw_k]='switch';if(e.rows)w(e.rows)}};w(SETUP);var nk=Object.keys(NTL);for(var i=0;i<nk.length;i++)ENT_DOM['notify_'+nk[i]]='switch'}return ENT_DOM[k]}
+function entDom(k){if(!ENT_DOM._b){ENT_DOM._b=1;var w=function(r){for(var i=0;i<r.length;i++){var e=r[i];if(e.k&&e.t)ENT_DOM[e.k]=e.t==='num'||e.t==='time'?'number':e.t==='sw'?'switch':e.t==='sel'?'select':null;if(e.sw_k)ENT_DOM[e.sw_k]='switch';if(e.rows)w(e.rows)}};w(SETUP);var nk=Object.keys(NTL);for(var i=0;i<nk.length;i++)ENT_DOM['notify_'+nk[i]]='switch'}return ENT_DOM[k]}
 function sendRaw(sub,payload){
   return mqttPublish(cfg.prefix+'/'+sub,payload)?Promise.resolve():Promise.reject(new Error('нет связи с брокером'));   /* V13.4: честный промис — mqttPublish возвращает false, если нет соединения (C.open); раньше Promise.resolve(false) резолвился всегда, и restore_global писал «применены» даже без публикации */
 }
@@ -1526,7 +1561,7 @@ $('otaUrlGo').onclick=function(){
 };
 
 /* ---------- уведомления ---------- */
-var NTL={alarm:'Авария',mains_off:'Отключение ЭЭ',mains_on:'Восстановление ЭЭ',start:'Пуск двигателя',stop:'Остановка двигателя',mode:'Переключение режима',history:'Новая запись в истории',ign_idle:'Отключение зажигания по бездействию'};   /* V18.5 (п.6): +ign_idle */
+var NTL={alarm:'Авария',mains_off:'Отключение ЭЭ',mains_on:'Восстановление ЭЭ',start:'Пуск двигателя',stop:'Остановка двигателя',mode:'Переключение режима',history:'Новая запись в истории',ign_idle:'Отключение зажигания по бездействию',err:'Ошибки программы / несработка функций'};   /* V18.5 (п.6): +ign_idle; V19.3.0 (п.4): +err */
 function openNtf(){$('ntf').classList.add('show');render()}
 Array.prototype.forEach.call(document.querySelectorAll('#ntf .tog'),function(t){
   t.onclick=function(){
@@ -1538,12 +1573,18 @@ Array.prototype.forEach.call(document.querySelectorAll('#ntf .tog'),function(t){
 $('ntfTest').onclick=function(){if(!ready())return;send('button/notify_test/command','PRESS','Тестовое уведомление отправлено')};
 $('ntfClose').onclick=function(){$('ntf').classList.remove('show')};
 
-/* ---------- пароль на настройки и уведомления (не сохраняется) ---------- */
-/* Это блокировка от случайных изменений: файл страницы читается целиком, поэтому настоящая защита это пароли платы и брокера. */
-var PIN_H=939092679;
+/* ---------- пароль на настройки и уведомления ---------- */
+/* Это блокировка от случайных изменений: файл страницы читается целиком, поэтому настоящая защита это пароли платы и брокера.
+   V19.3.0 (п.5): пароль хранится на плате (по умолчанию 0000) и приходит панелью после подключения
+   (text/panel_pass, state с retain). Панель хранит только хеш (localStorage, ключ panelPassH).
+   До первого полученного значения пароль НЕ запрашивается: первый запуск страницы и «Сброс
+   интерфейса» открывают настройки и уведомления без пароля. */
 function hh(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h>>>0}
+function mmToHHMM(m){m=Math.max(0,Math.min(1439,Math.round(m)));return('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+function passH(){try{return localStorage.getItem('panelPassH')}catch(e){return null}}
 var pinFail=0,pinLock=0,pinNext=null;
 function pinGate(title,next){
+  if(!passH()){pinNext=null;if(next)next();return}      /* пароля ещё нет — доступ без пароля (п.5) */
   pinNext=next;$('pinT').textContent=title;$('pinIn').value='';$('pinErr').textContent='';
   $('pin').classList.add('show');setTimeout(function(){$('pinIn').focus()},50);
 }
@@ -1552,9 +1593,28 @@ function pinCheck(){
   var now=Date.now();
   if(now<pinLock){$('pinErr').textContent='Слишком много попыток. Подождите '+Math.ceil((pinLock-now)/1000)+' с.';$('pinIn').value='';return}
   var v=$('pinIn').value;$('pinIn').value='';
-  if(hh('gw-lock:'+v)===PIN_H){pinFail=0;var f=pinNext;pinClose();if(f)f()}
+  if(String(hh('gw-lock:'+v))===passH()){pinFail=0;var f=pinNext;pinClose();if(f)f()}
   else{pinFail++;if(pinFail>=5){pinLock=Date.now()+30000;pinFail=0;$('pinErr').textContent='Неверно. Ввод заблокирован на 30 с.'}else $('pinErr').textContent='Неверный пароль'}
 }
+/* ---------- V19.3.0 (п.5/п.6): раздел «Интерфейс» — смена пароля и сброс ---------- */
+$('uiPassGo').onclick=function(){
+  var o=$('uiPassOld').value,n=$('uiPassNew').value;
+  if(!/^\d{4}$/.test(o)||!/^\d{4}$/.test(n)){$('uiPassSt').textContent='Пароль — ровно 4 цифры';return}
+  if(o===n){$('uiPassSt').textContent='Новый пароль совпадает с текущим';return}
+  if(!ready())return;
+  send('text/panel_pass/command',o+'|'+n,'Запрос смены пароля отправлен');
+  $('uiPassSt').textContent='Запрос отправлен: плата сверит текущий пароль и пришлёт новый (или откажет — см. журнал платы)';
+  $('uiPassOld').value='';$('uiPassNew').value='';
+};
+function doUiReset(){
+  try{localStorage.clear()}catch(e){}
+  try{sessionStorage.clear()}catch(e){}
+  var done=function(){setTimeout(function(){location.reload()},200)};
+  if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).then(done).catch(done)}
+  else if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).then(done).catch(done)}
+  else done();
+}
+$('uiResetGo').onclick=function(){pinGate('Сброс интерфейса',doUiReset)};
 $('pinOk').onclick=pinCheck;$('pinNo').onclick=pinClose;
 $('pinIn').addEventListener('keydown',function(e){if(e.key==='Enter')pinCheck()});
 
@@ -1574,9 +1634,68 @@ var SETUP=[
   /* V18.5 (п.1): раздел «Контроллер». Ключи = slug имён сущностей («Stop after engine stop» →
      stop_after_engine_stop, «Manual on start» → manual_on_start) — урок V18.3. */
   {t:'sub',name:'Контроллер',rows:[
+  /* V19.3.0 (п.1): раздел «AUTO по расписанию» в «Контроллере». Ключи = slug имён сущностей
+     («Auto schedule» → auto_schedule, «Auto schedule Mon on1» → auto_schedule_mon_on1).
+     Спойлеры дней: тумблер дня в заголовке спойлера (sw_k), внутри два интервала — у каждого
+     свой тумблер и время включения/отключения ЧЧ:ММ (t:'time', хранится минутами от полуночи). */
+  {t:'sub',name:'AUTO по расписанию',rows:[
+   {t:'sw',k:'auto_schedule',lb:'Включить Auto по расписанию',hint:'Функция (п.1 V19.3.0): в интервалы, заданные в спойлерах дней ниже, плата сама включает зажигание (если выключено и не в «Сервисе»), включает режим Auto контроллера, а после времени отключения держит «удержание» (настройка ниже), затем отправляет Stop и выключает зажигание, если включала его сама. В окне расписания не срабатывают «Stop после остановки двигателя» и автоотключение зажигания по бездействию — окно закрывает само расписание. Если выключить зажигание вручную в окне — расписание отступает до его конца. Время должно быть известно плате (NTP или контроллер). По умолчанию выключено.'},
+   {t:'num',k:'auto_schedule_hold_min',lb:'Удерживать Auto после времени отключения, мин',min:0,max:120,step:1,hint:'Сколько минут после наступления времени отключения продолжать держать окно Auto (зажигание и «имитацию» режима), чтобы двигатель доостановился штатно и другие функции прошивки («Stop после остановки двигателя», отключение по бездействию) не перехватили управление раньше времени. 0–120, по умолчанию 5. Во время удержания сноска на главной показывает «завершение — удержание Auto».'},
+   {t:'sw',k:'auto_schedule_note',lb:'Отображать сноску состояния',hint:'Под блоком кнопок управления (в блоке сносок с Remote и Подогревом) появляется строка «Auto по расписанию: активно (в окне расписания) / завершение — удержание Auto / ожидание окна». Показывается, только пока включён «Включить Auto по расписанию». Состояние окна публикует плата (text_sensor auto_schedule_state). Включена по умолчанию.'},
+   {t:'sub',name:'Понедельник',sw_k:'auto_schedule_mon',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_mon_i1',rows:[
+     {t:'time',k:'auto_schedule_mon_on1',lb:'Включение в',hint:'Время включения интервала 1 в формате ЧЧ:ММ. Хранится на плате числом минут от полуночи (0–1439).'},
+     {t:'time',k:'auto_schedule_mon_off1',lb:'Отключение в',hint:'Время отключения интервала 1. Включение позже отключения — интервал через полночь. Включение равно отключению — интервал не активен.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_mon_i2',rows:[
+     {t:'time',k:'auto_schedule_mon_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_mon_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Вторник',sw_k:'auto_schedule_tue',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_tue_i1',rows:[
+     {t:'time',k:'auto_schedule_tue_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_tue_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_tue_i2',rows:[
+     {t:'time',k:'auto_schedule_tue_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_tue_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Среда',sw_k:'auto_schedule_wed',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_wed_i1',rows:[
+     {t:'time',k:'auto_schedule_wed_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_wed_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_wed_i2',rows:[
+     {t:'time',k:'auto_schedule_wed_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_wed_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Четверг',sw_k:'auto_schedule_thu',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_thu_i1',rows:[
+     {t:'time',k:'auto_schedule_thu_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_thu_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_thu_i2',rows:[
+     {t:'time',k:'auto_schedule_thu_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_thu_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Пятница',sw_k:'auto_schedule_fri',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_fri_i1',rows:[
+     {t:'time',k:'auto_schedule_fri_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_fri_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_fri_i2',rows:[
+     {t:'time',k:'auto_schedule_fri_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_fri_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Суббота',sw_k:'auto_schedule_sat',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_sat_i1',rows:[
+     {t:'time',k:'auto_schedule_sat_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_sat_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_sat_i2',rows:[
+     {t:'time',k:'auto_schedule_sat_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_sat_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+   {t:'sub',name:'Воскресенье',sw_k:'auto_schedule_sun',rows:[
+    {t:'sub',name:'Интервал 1',sw_k:'auto_schedule_sun_i1',rows:[
+     {t:'time',k:'auto_schedule_sun_on1',lb:'Включение в',hint:'Время включения интервала 1.'},
+     {t:'time',k:'auto_schedule_sun_off1',lb:'Отключение в',hint:'Время отключения интервала 1.'}]},
+    {t:'sub',name:'Интервал 2',sw_k:'auto_schedule_sun_i2',rows:[
+     {t:'time',k:'auto_schedule_sun_on2',lb:'Включение в',hint:'Время включения интервала 2.'},
+     {t:'time',k:'auto_schedule_sun_off2',lb:'Отключение в',hint:'Время отключения интервала 2.'}]}]},
+  ]},   /* V19.3.0: закрытие rows+объекта «AUTO по расписанию» (V19.3.1, п.1: перенесён в начало «Контроллера») */
    {t:'sw',k:'show_controller_state',lb:'Показывать состояние контроллера',hint:'V19.0.0 (п.1): строка «Состояние контроллера: …» под кнопками управления на главной странице (в блоке с «Порядком запуска и остановки»). Включена по умолчанию; выключение прячет строку с главной страницы — состояние контроллера остаётся в «Сервисе» (Статус) и на брокере (text_sensor/status).'},
    {t:'sw',k:'stop_after_engine_stop',lb:'Stop после остановки двигателя',hint:'Как бы двигатель ни заглох — Stop, автостоп в Auto, авария, — через 2 с плата жмёт катушку Stop: контроллер в Stop.'},
    {t:'sw',k:'manual_on_start',lb:'Включать Manual при команде Start',hint:'Start из режима Stop контроллер не принимает: плата включит Manual сама и через 1,5 с отправит Start.'}]},
+  /* V19.3.0 (п.3): автоотключение по бездействию не срабатывает в окне Auto по расписанию. */
   /* V18.1: раздел «Управление Зажиганием» — защита АКБ от забытого зажигания. ignition_idle_min
      редактируется, только когда автоотключение включено (см. r.en в buildRows).
      V18.3: ключи = object_id прошивки (slug ИМЕНИ сущности), а не yaml-id: у сущностей «Ignition
@@ -1671,6 +1790,7 @@ var SETUP=[
    {t:'txt',k:'svc_controller_info',lb:'Версия контроллера',hint:'SW и HW версии, модель и дата релиза прошивки контроллера (регистры 50, 51, 71, 79–81). Помогает понять, какие функции поддерживаются. Часы контроллера перенесены в «Настройки платы → Время» (V16.8): они нужны всегда, а не только в сервисном режиме.'}]}]}
 ];
 var setBuilt=false,setNum=[],setSw=[],setTxt=[],setSel=[],setRO=[];
+var setTm=[];   /* V19.3.0 (п.1): time-поля расписания (объявление — до buildRows/buildSettings/renderSettings) */
 function buildRows(rows,det){
   rows.forEach(function(r){
     if(r.t==='sub'){
@@ -1708,6 +1828,20 @@ function buildRows(rows,det){
       inp.oninput=function(){inp.dataset.dirty='1'};
       inp.onkeydown=function(e){if(e.key==='Enter')apply()};
       ok.onclick=apply;w.appendChild(inp);w.appendChild(ok);row.appendChild(w);setNum.push({k:r.k,inp:inp});
+    }else if(r.t==='time'){
+      /* V19.3.0 (п.1): время ЧЧ:ММ для интервалов Auto по расписанию. Хранится на плате числом
+         минут от полуночи (number-сущность), вводится нативным полем времени телефона. */
+      var w=el('div');w.style.cssText='display:flex;gap:6px;align-items:center';
+      var inp=el('input','sin');inp.type='time';inp.style.cssText='color:#e8edf0;background:#1d2327';
+      var ok=el('button','sbtn','Задать');
+      function applyT(){
+        if(!inp.value){toast('Выберите время');return}
+        var a=inp.value.split(':'),v=(+a[0])*60+(+a[1]);
+        if(!ready())return;
+        inp.dataset.dirty='';send('number/'+r.k+'/command',String(v),'«'+r.lb+'»: '+inp.value);inp.blur();
+      }
+      inp.oninput=function(){inp.dataset.dirty='1'};
+      ok.onclick=applyT;w.appendChild(inp);w.appendChild(ok);row.appendChild(w);setTm.push({k:r.k,inp:inp});
     }else if(r.t==='sel'){
       /* V16.8: select на своей строке под подписью (как строка ввода времени ниже): длинные
          русские варианты («Сначала NTP (интернет)») не помещались рядом с подписью и вылезали
@@ -1802,7 +1936,7 @@ function buildRows(rows,det){
   });
 }
 function buildSettings(){
-  var box=$('setBox');box.textContent='';setNum=[];setSw=[];setTxt=[];setSel=[];setRO=[];
+  var box=$('setBox');box.textContent='';setNum=[];setSw=[];setTxt=[];setSel=[];setRO=[];setTm=[];   /* V19.3.0: +setTm (time-поля расписания) */
   SETUP.forEach(function(sec){
     var det=el('details','sec'),sum=el('summary',null,sec.sec);det.appendChild(sum);
     det.setAttribute('data-sec',sec.sec);            /* V13.4: найти «Настройки платы», чтобы перенести в него «Резервная копия данных» */
@@ -1835,6 +1969,8 @@ function renderSettings(){
     if(document.activeElement===x.inp||x.inp.dataset.dirty)return;
     var v=num('number/'+x.k);if(v!==null)x.inp.value=String(Math.round(v*10)/10);
   });
+  /* V19.3.0 (п.1): time-поля расписания — минуты → ЧЧ:ММ */
+  setTm.forEach(function(x){if(document.activeElement===x.inp||x.inp.dataset.dirty)return;var v=num('number/'+x.k);if(v!==null)x.inp.value=mmToHHMM(v)});
   setSel.forEach(function(x){var v=g('select/'+x.k);if(v)x.e.value=v});
   setTxt.forEach(function(x){x.e.textContent=gTxt(x.k)||'—'});
   /* V15.10 (п.30): read-only sensor. kind='sensor' (число) или 'text_sensor' (строка). */
@@ -1943,7 +2079,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.0.1').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.3.2').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
