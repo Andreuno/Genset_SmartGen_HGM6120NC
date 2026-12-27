@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.3.2">
+<link rel="manifest" href="manifest.webmanifest?v=19.3.3">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -306,7 +306,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.3.2</div>
+<div class="uiVer">Версия интерфейса — 19.3.3</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -449,6 +449,8 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
 
 <div class="sheet" id="sheet"><div class="box"><h3 id="shT"></h3><p id="shP"></p><div class="row"><button id="shNo">Отмена</button><button id="shYes" class="go">Подтвердить</button></div></div></div>
 
+<div class="sheet" id="passDlg"><div class="box"><h3 id="passDlgT"></h3><p id="passDlgP"></p><div class="row"><button id="passDlgOk" class="go" style="width:100%">Понятно</button></div></div></div>   <!-- V19.3.3 (п.2): информационное окно результата смены пароля -->
+
 <!-- V16: редактор истории запусков — модальное окно. Грузит дамп, правит массивы истории,
      сохраняет на плату через restore_global (после записи прошивка сама вызывает publish_history). -->
 <div class="sheet" id="histEdit"><div class="box" style="max-height:92vh;overflow:auto">
@@ -561,7 +563,10 @@ function handle(first,body){
          Heartbeat плата публикует retain:false — он придёт только если плата реально отвечает, поэтому
          retained status_text сам по себе ctlFresh уже не поднимет. */
       V={};ctlFresh=false;prevIgn=null;lastHbMs=0;C.pending={};   /* V15.9 (п.12): сброс pending при переподключении */
-      var p=cfg.prefix,f=[p+'/sensor/+/state',p+'/binary_sensor/+/state',p+'/text_sensor/+/state',p+'/switch/+/state',p+'/number/+/state',p+'/select/+/state',p+'/status'];
+      /* V19.3.3 (п.1): +text/+/state — text-сущности (panel_pass, time_manual, restore_global) раньше
+         НЕ подписывались: пароль платы и эхо смены не доходили до панели (мок-брокер сюиты доставлял
+         всё без проверки подписок — тесты были зелёными, на реальном брокере пароль «не работал»). */
+      var p=cfg.prefix,f=[p+'/sensor/+/state',p+'/binary_sensor/+/state',p+'/text_sensor/+/state',p+'/text/+/state',p+'/switch/+/state',p+'/number/+/state',p+'/select/+/state',p+'/status'];
       var parts=[new Uint8Array([C.pid>>8,C.pid&255])];C.pid=C.pid%65535+1;
       f.forEach(function(t){parts.push(str(t));parts.push(new Uint8Array([0]))});
       mqttSend(pkt(0x82,cat(parts)));
@@ -708,13 +713,24 @@ function noteFeed(key){
      Во время ожидания рестарта подпись не трогаем (там BUSY.iv, своего текста нет). */
   if(key==='text_sensor/poll_status'||key==='sensor/poll_status'){if(BUSY.rec&&BUSY.rec.poll)busySub(String(V[key]||''))}
   else if((key==='text_sensor/status'||key==='sensor/status')&&BUSY.rec&&!BUSY.rec.poll){var sv=V[key];if(sv&&sv!=='нет данных')busySub('Контроллер: '+sv)}
-  if(key==='text/panel_pass'&&V[key]){var ph=String(hh('gw-lock:'+V[key]));
+  if(key==='text/panel_pass'&&V[key]){
+    var pv=String(V[key]),ph=String(hh('gw-lock:'+pv)),pd=null;
+    /* V19.3.3 (п.2): результат смены пароля — эхо состояния: успех = пришёл НОВЫЙ пароль,
+       отказ = пришёл прежний (плата при отклонении перепубликует текущий). Показываем окно. */
+    if(uiPassPend){
+      if(pv===uiPassPend.n)pd='ok';
+      else if(String(hh('gw-lock:'+pv))===passH())pd='no';
+      if(pd){clearTimeout(uiPassPend.t);uiPassPend=null;
+        $('uiPassSt').textContent=pd==='ok'?'Пароль изменён':'Отклонено: неверный текущий пароль';
+        passDlg(pd==='ok'?'Пароль изменён':'Смена пароля отклонена',pd==='ok'?'Новый пароль принят платой. Открытые «Настройки»/«Уведомления» закрыты — при следующем открытии введите новый пароль.':'Плата не приняла смену: неверный текущий пароль. Пароль остался прежним.')}}
     /* V19.3.0 (п.5): пароль настроек/уведомлений пришёл от платы (text/panel_pass). Если он
        отличается от сохранённого — сохраняем новый хеш; открытые «Настройки» или «Уведомления»
-       закрываем: при следующем открытии PIN запросит новый пароль (требование п.5). */
+       закрываем: при следующем открытии PIN запросит новый пароль (требование п.5).
+       V19.3.3: если результат уже показан окном (pd==='ok') — toast не дублируем. */
     if(ph!==passH()){try{localStorage.setItem('panelPassH',ph)}catch(e){}
-      if($('cfg').classList.contains('show')){$('cfg').classList.remove('show');toast('Пароль интерфейса обновлён платой — при открытии настроек введите новый')}
-      if($('ntf').classList.contains('show')){$('ntf').classList.remove('show');toast('Пароль интерфейса обновлён платой — при открытии уведомлений введите новый')}}}
+      var um=pd==='ok'?null:'Пароль интерфейса обновлён платой — при открытии настроек введите новый';
+      if($('cfg').classList.contains('show')){$('cfg').classList.remove('show');if(um)toast(um)}
+      if($('ntf').classList.contains('show')){$('ntf').classList.remove('show');if(um)toast(um)}}}
   if(key==='switch/ignition'){var nv=V[key];if(prevIgn==='OFF'&&nv==='ON')ctlFresh=false;if(nv==='ON'||nv==='OFF')prevIgn=nv}
   else if(key==='text_sensor/status'||key==='sensor/status'){
     var v=V[key];
@@ -1597,13 +1613,22 @@ function pinCheck(){
   else{pinFail++;if(pinFail>=5){pinLock=Date.now()+30000;pinFail=0;$('pinErr').textContent='Неверно. Ввод заблокирован на 30 с.'}else $('pinErr').textContent='Неверный пароль'}
 }
 /* ---------- V19.3.0 (п.5/п.6): раздел «Интерфейс» — смена пароля и сброс ---------- */
+/* V19.3.3 (п.2): после отправки ждём эхо состояния text/panel_pass — плата отвечает сразу
+   (успех = новый пароль, отказ = прежний). Ответ показываем окном passDlg; нет ответа за 12 с —
+   окно «нет ответа» (попытка смены дублируется в «Журнал платы»). */
+var uiPassPend=null;
+function passDlg(t,p){$('passDlgT').textContent=t;$('passDlgP').textContent=p;$('passDlg').classList.add('show')}
+$('passDlgOk').onclick=function(){$('passDlg').classList.remove('show')};
 $('uiPassGo').onclick=function(){
   var o=$('uiPassOld').value,n=$('uiPassNew').value;
   if(!/^\d{4}$/.test(o)||!/^\d{4}$/.test(n)){$('uiPassSt').textContent='Пароль — ровно 4 цифры';return}
   if(o===n){$('uiPassSt').textContent='Новый пароль совпадает с текущим';return}
   if(!ready())return;
+  if(uiPassPend)clearTimeout(uiPassPend.t);
+  uiPassPend={o:o,n:n,t:0};
+  uiPassPend.t=setTimeout(function(){if(!uiPassPend)return;uiPassPend=null;$('uiPassSt').textContent='Нет ответа платы';passDlg('Смена пароля','Плата не ответила за 12 с. Проверьте связь и «Журнал платы» — попытка смены дублируется туда.')},12000);
   send('text/panel_pass/command',o+'|'+n,'Запрос смены пароля отправлен');
-  $('uiPassSt').textContent='Запрос отправлен: плата сверит текущий пароль и пришлёт новый (или откажет — см. журнал платы)';
+  $('uiPassSt').textContent='Запрос отправлен: плата подтвердит результат окном (успех или отказ)';
   $('uiPassOld').value='';$('uiPassNew').value='';
 };
 function doUiReset(){
@@ -2079,7 +2104,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.3.2').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.3.3').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
