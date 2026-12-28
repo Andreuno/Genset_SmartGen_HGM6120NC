@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5">
+<link rel="manifest" href="manifest.webmanifest?v=19.5.2">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -213,6 +213,20 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   .c3{grid-column:auto}
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+#runDetails{box-sizing:border-box;width:min(94vw,480px);max-height:90vh;max-height:90dvh;overflow:auto;background:#14181b;color:#e8edf0;border:1px solid #344049;border-radius:16px;padding:0 14px;box-shadow:0 18px 62px #0008}
+#runDetails::backdrop{background:#000a}
+#runDetails .runHead,#runDetails form{position:sticky;z-index:1;background:#14181b;padding:14px 0}
+#runDetails .runHead{top:0}#runDetails h3{margin:0;font-size:18px}
+#runDetails form{bottom:0}#runDetails button{width:100%}
+#runText{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.runTile{min-width:0;overflow-wrap:anywhere;padding:12px}
+.runTile .unit{white-space:normal;overflow-wrap:normal;line-height:1.35;font-size:12px}
+.runTile .estimateLine{font-size:13px}.runTile.alarmTile{color:#ff9285}
+.runTile.gapTile{flex-direction:row;align-items:center;justify-content:space-between}
+.runTile strong{font-size:15px;font-weight:550;line-height:1.35;font-variant-numeric:tabular-nums}
+.runTile.estimated,.estimateLine{color:#92d7b0}.estimateLine{margin-top:5px}
+.runTile.wide,.runNote{grid-column:1/-1}.runNote{line-height:1.45;padding:3px}
+@media(max-width:335px){#runText{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -308,10 +322,10 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   <div class="h">История запусков <span class="dim" style="font-weight:400">(последние <span id="histN">—</span>)</span></div>
   <div id="smartStat" class="dim" style="padding:0 12px 8px" hidden></div>
   <div class="card hist" id="hist"></div>
-  <dialog id="runDetails" style="box-sizing:border-box;width:min(92vw,460px);max-height:85dvh;border:1px solid #48545e;border-radius:18px;background:#1c232a;color:#ecf0f3;padding:18px">
-    <h3 style="margin:0">Сведения о запуске</h3>
-    <p id="runText" style="white-space:pre-line;line-height:1.55;font-size:15px"></p>
-    <form method="dialog"><button style="width:100%;padding:12px;border-radius:12px;color:white;background:#295f94">Закрыть</button></form>
+  <dialog id="runDetails" aria-labelledby="runTitle">
+    <div class="runHead"><h3 id="runTitle">Сведения о запуске</h3></div>
+    <div id="runText"></div>
+    <form method="dialog"><button class="sbtn">Закрыть</button></form>
   </dialog>
   <!-- V15.9 (п.4): статистика запусков из истории — плитки в стиле блока «Двигатель». V16.2: аварийные остановы —
        «X из Y» (количество аварий / число записей в истории), а не процент. Растущее число аварий — признак проблем с двигателем.
@@ -324,7 +338,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5</div>
+<div class="uiVer">Версия интерфейса — 19.5.2</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -361,10 +375,9 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
     <!-- V15.9 (п.22, добавлено в панель V15.10): cloud OTA по MQTT — обновление прошивки без поездки к плате.
          Плата проверяет preconditions (двигатель остановлен, MQTT жив, батарея ≥11 В, URL HTTPS) и скачивает прошивку. -->
     <div class="unit" style="margin-top:12px;padding-top:10px;border-top:1px solid #2a3138">Обновление по интернету (cloud OTA)</div>
-    <div class="unit" style="margin-top:4px">Опубликуйте ссылку на файл <code>firmware.ota.bin</code> по HTTPS — плата проверит условия (двигатель остановлен, MQTT жив, батарея ≥11 В) и скачает прошивку. После записи — перезагрузка. Для проверки целостности обязателен MD5: укажите его в поле ниже или положите <code>firmware.ota.bin.md5</code> рядом с прошивкой.</div>
-    <div class="unit" style="margin-top:4px">GitHub (V18.8): подходит ссылка на файл в Releases (<code>github.com/…/releases/download/…</code>) или прямая raw-ссылка (<code>raw.githubusercontent.com/…</code> — кнопка Raw на странице файла). Ссылку на страницу файла (<code>github.com/…/blob/…</code>) панель сама преобразует в raw. Рядом с прошивкой в репозитории должен лежать <code>firmware.ota.bin.md5</code> (32 hex строчными) — автогенерация: папка <code>09_GitHub_OTA</code>.</div>
+    <div class="unit" style="margin-top:6px">Нужна плата V19.5.2+. Переведите контроллер в Stop. Вставьте временную закрытую HTTPS-ссылку на .ota.bin. Не публикуйте рабочую прошивку в открытом доступе.</div>
     <input class="in" id="otaUrlInp" inputmode="url" autocomplete="off" placeholder="https://…/firmware.ota.bin" style="margin-top:8px">
-    <input class="in" id="otaMd5Inp" autocomplete="off" placeholder="MD5 прошивки (32 hex) — необязательно" style="margin-top:6px" maxlength="32">
+    <input class="in" id="otaMd5Inp" autocomplete="off" placeholder="MD5 прошивки (32 hex) — необязательно" style="margin-top:6px" maxlength="64">
     <div class="unit" style="margin-top:4px">Если указать MD5 — плата возьмёт его из поля (sidecar-файл <code>.md5</code> на сервере не нужен; регистр в поле не важен — панель приведёт к строчным). Если оставить пустым — плата попробует скачать <code>URL+.md5</code>: положите рядом с прошивкой файл, где первыми 32 байтами идёт хэш СТРОЧНЫМИ буквами (сверка в прошивке регистрозависимая; перенос строки в конце файла допустим).</div>
     <div class="row" style="margin-top:8px"><button id="otaUrlGo" class="go">Отправить на плату</button></div>
     <div class="unit" id="otaUrlSt" style="margin-top:6px;min-height:16px"></div>
@@ -406,6 +419,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
      <div>Аптайм: <span id="tlUptime" style="color:#e8edf0">—</span></div>
      <div>Загрузок: <span id="tlBootCount" style="color:#e8edf0">—</span></div>
      <div>Свободно памяти: <span id="tlFreeHeap" style="color:#e8edf0">—</span></div>
+     <div>Крупнейший блок RAM: <span id="tlLargest">—</span></div>
      <div>Минимум памяти: <span id="tlMinHeap" style="color:#e8edf0">—</span></div>
      <div>Причина сброса: <span id="tlResetReason" style="color:#e8edf0">—</span></div>
      <div>Температура CPU: <span id="tlCpuTemp" style="color:#e8edf0">—</span></div>
@@ -736,6 +750,7 @@ function fmtAge(s){                              /* V16.3: возраст дан
   return h+' ч '+m+' мин назад';
 }
 function noteFeed(key){
+  otaFeed(key);
   /* V15.9 (п.12): проверяем TRACKED-команды — если ждём подтверждения по этому ключу и значение
      совпало с ожидаемым — показываем toast «выполнено». */
   checkTracked(key);
@@ -1054,6 +1069,7 @@ function render(){
   var up=num('sensor/uptime');if(up!==null&&isFinite(up)){var d=Math.floor(up/86400),h=Math.floor(up%86400/3600),m=Math.floor(up%3600/60);$('tlUptime').textContent=(d?d+'д ':'')+(d||h?h+'ч ':'')+m+'мин'}else $('tlUptime').textContent='—';
   $('tlBootCount').textContent=(function(){var v=num('sensor/boot_count');return v===null?'—':String(Math.round(v))})();
   $('tlFreeHeap').textContent=(function(){var v=num('sensor/free_heap');return v===null?'—':Math.round(v)+' КБ'})();
+  $('tlLargest').textContent=num('sensor/largest_block')===null?'—':num('sensor/largest_block').toFixed(1)+' КБ';
   $('tlMinHeap').textContent=(function(){var v=num('sensor/min_free_heap');return v===null?'—':Math.round(v)+' КБ'})();
   $('tlResetReason').textContent=(function(){var v=num('sensor/reset_reason');if(v===null)return '—';var map={1:'включение питания',3:'программный сброс',4:'watchdog/panic',5:'просадка питания (brownout)',15:'OTA-обновление'};return map[Math.round(v)]||('код '+Math.round(v))})();
   $('tlCpuTemp').textContent=(function(){var v=num('sensor/cpu_temp');return (v===null||!isFinite(v))?'нет датчика':v.toFixed(1).replace('.',',')+' °C'})();
@@ -1085,7 +1101,7 @@ function render(){
   renderSettings();
   renderHist();
 }
-// V19.5. Replay persisted samples chronologically. No output goes to a controller.
+// V19.5.2. Replay persisted samples chronologically. No output goes to a controller.
 function fuelReplay(records,error){
   var tol=Math.max(2,Math.min(20,Number(error)||0)),anchor=null,candidate=null,rates=[];
   function valid(x){return Number.isFinite(x)&&x>=0&&x<=100}
@@ -1133,34 +1149,49 @@ function fuelReplay(records,error){
 }
 function unpackRun(line){
   var p=line.split(' | '), d=(p[5]||'').split(',').map(Number);
-  if(d.length!==9)return null;
-  return {epoch:d[0],sec:d[1],hrs:d[2],fb:d[3],fa:d[4],peak:d[5],src:d[6],end:d[7],miss:d[8]};
+  if(d.length!==9&&d.length!==10)return null;
+  return {epoch:d[0],sec:d[1],hrs:d[2],fb:d[3],fa:d[4],peak:d[5],src:d[6],end:d[7],miss:d[8],fix:d[9]||0};
 }
 function fuelLabel(x,tank){
   if(!Number.isFinite(x))return 'нет данных';
   return (+x.toFixed(2))+'% ('+(tank>0?(x*tank/100).toFixed(1)+' л':'литры недоступны')+')'+(x<0||x>100?' вне диапазона':'');
 }
 function runDetails(p,r,src,tank){
-  var missing='нет данных', rest=p[4]||'', match=rest.match(/\+(\d+)/);
-  var gap=r?r.miss:match?+match[1]:255;
-  var result=r?r.end:/АВАРИЯ/.test(rest)?1:/перезагр/.test(rest)?2:0;
-  var lines=['Начало по часам контроллера/платы — '+(!p[0]||p[0].includes('--')?missing:p[0])+(r&&r.epoch?' (Unix '+r.epoch+')':''),
-    'Длительность — '+(r?(r.sec||result!==2?r.sec+' с ('+p[1]+')':missing):p[1]||missing)];
+  var grid=$('runText'),missing='нет данных',rest=p[4]||'',m=rest.match(/\+(\d+)/);
+  grid.textContent='';
+  function tile(label,value,cls){
+    var t=el('div','m runTile '+(cls||''));
+    t.appendChild(el('div','unit',label));t.appendChild(el('strong',null,value));grid.appendChild(t);
+    return t
+  }
+  function note(t){grid.appendChild(el('div','unit runNote',t))}
+  var end=r?r.end:/АВАРИЯ/.test(rest)?1:/перезагр/.test(rest)?2:0;
+  var gap=r?r.miss:m?+m[1]:255;
+  var start=tile('Начало',!p[0]||p[0].includes('--')?missing:p[0]);
+  if(r&&r.epoch)start.title='Unix '+r.epoch;
+  tile('Длительность',r?(r.sec||end!==2?p[1]+' · '+r.sec+' с':missing):p[1]||missing);
   if(r){
-    lines.push('Замер до — '+fuelLabel(r.fb,tank),'Замер после — '+fuelLabel(r.fa,tank));
-    if(r.est)lines.push('Оценка до → после — '+fuelLabel(r.est.before,tank)+' → '+fuelLabel(r.est.after,tank),r.est.reason);
-  }else lines.push('Топливо до → после — '+(p[2]||missing).replace(/—/g,missing));
-  lines.push('Литры рассчитаны по текущему объёму бака.',
-    'Пиковая нагрузка — '+(r?(Number.isFinite(r.peak)?r.peak+'%':missing):(p[3]||missing).replace(/^пик /,'')),
-    'Моточасы всего — '+(r&&Number.isFinite(r.hrs)?r.hrs+' ч':missing),
-    'Источник по признакам запуска — '+(r?['ключ или местная кнопка','приложение','автоматика'][r.src]||missing:src),
-    'Завершение — '+(['без зарегистрированной аварии','аварийная остановка','перезагрузка платы, причина неизвестна, время приблизительное'][result]||missing),
-    'Пропущено — '+(gap===255?missing:gap===254?'не менее 254':gap),
-    'Разница счётчика SmartGen за вычетом записанных пусков с последней сверки. Время пропущенных пусков неизвестно.');
-  $('runText').textContent=lines.join('\n');
-  $('runDetails').showModal();
+    var f=fixes(r.fix||0);
+    ['fb','fa'].forEach(function(k){
+      var t=tile(k==='fb'?'Топливо до':'Топливо после',fuelLabel(r[k],tank));
+      if(f[k]!==null)t.appendChild(el('div','estimateLine','Восстановлено · '+fuelLabel(f[k],tank)))
+    });
+    if(r.est){
+      tile('Оценка до → после',fuelLabel(r.est.before,tank)+' → '+fuelLabel(r.est.after,tank),'wide estimated');
+      note(r.est.reason);
+    }
+  }else tile('Топливо до → после',(p[2]||missing).replace(/—/g,missing),'wide');
+  tile('Пик нагрузки',r?(Number.isFinite(r.peak)?r.peak+'%':missing):(p[3]||missing).replace(/^пик /,''));
+  var hours=tile('Моточасы всего',r&&Number.isFinite(r.hrs)?r.hrs+' ч':missing);
+  if(r&&f.hrs!==null)hours.appendChild(el('div','estimateLine','Оценка · '+f.hrs+' ч'));
+  tile('Источник',r?['ключ / кнопка','приложение','автоматика'][r.src]||missing:src);
+  tile('Завершение',['без аварии','авария','перезагрузка'][end]||missing,end===1?'alarmTile':'');
+  if(end===2)note('Причина остановки неизвестна. Длительность приблизительная.');
+  tile('Пропущено',gap===255?missing:gap===254?'не менее 254':String(gap),'wide gapTile');
+  note('Из прироста счётчика SmartGen вычтены записанные пуски. Время пропущенных пусков неизвестно.');
+  note('Начало по часам платы. Литры рассчитаны по текущему объёму бака. Источник определён по признакам запуска.');
+  $('runDetails').showModal();$('runDetails').scrollTop=0
 }
-
 var lastHist=null;
 function renderHist(){
   var h=gTxt('run_history')||'';
@@ -1210,6 +1241,13 @@ function renderHist(){
     var mm=rest.match(/\+(\d+)/);if(mm)tags.appendChild(el('span','tag',(+mm[1]===254?'не менее 254':'+'+mm[1])+' пропущено'));
     a.appendChild(b);a.appendChild(tags);row.appendChild(a);
     row.appendChild(el('div','dim','топливо '+p[2]+' · '+p[3].replace(/^пик\s*/,'пик нагрузки ')));
+    if(record&&record.fix){
+      var f=fixes(record.fix),full=[];
+      if(f.fb!==null)full.push('до '+fuelLabel(f.fb,tank));
+      if(f.fa!==null)full.push('после '+fuelLabel(f.fa,tank));
+      if(f.hrs!==null)full.push(f.hrs+' ч');
+      row.appendChild(el('div','estimateLine','Восстановлено · '+full.join(' · ')))
+    }
     if(record&&record.est)row.appendChild(el('div','dim','Оценка: '+fuelLabel(record.est.before,tank)+' → '+fuelLabel(record.est.after,tank)));
     box.appendChild(row);
   });
@@ -1380,75 +1418,190 @@ function cmd(c){
 Array.prototype.forEach.call(document.querySelectorAll('.btn'),function(b){b.onclick=function(){cmd(b.dataset.c)}});
 
 /* ---------- дамп данных (V13.2): скачать/загрузить все настройки и историю ---------- */
-var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,pending_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1};
+var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,pending_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1,h_fix:1};
 var ENT_DOM={};
 function entDom(k){if(!ENT_DOM._b){ENT_DOM._b=1;var w=function(r){for(var i=0;i<r.length;i++){var e=r[i];if(e.k&&e.t)ENT_DOM[e.k]=e.t==='num'||e.t==='time'?'number':e.t==='sw'?'switch':e.t==='sel'?'select':null;if(e.sw_k)ENT_DOM[e.sw_k]='switch';if(e.rows)w(e.rows)}};w(SETUP);var nk=Object.keys(NTL);for(var i=0;i<nk.length;i++)ENT_DOM['notify_'+nk[i]]='switch'}return ENT_DOM[k]}
 function sendRaw(sub,payload){
-  return mqttPublish(cfg.prefix+'/'+sub,payload)?Promise.resolve():Promise.reject(new Error('нет связи с брокером'));   /* V13.4: честный промис — mqttPublish возвращает false, если нет соединения (C.open); раньше Promise.resolve(false) резолвился всегда, и restore_global писал «применены» даже без публикации */
+  return new Promise(function(ok,fail){
+    var t=setTimeout(()=>fail(Error('Нет ответа MQTT')),12000);
+    mqttPublishQos1(cfg.prefix+'/'+sub,payload,()=>{clearTimeout(t);ok()},e=>{clearTimeout(t);fail(e)})
+  });   /* V13.4: честный промис — mqttPublish возвращает false, если нет соединения (C.open); раньше Promise.resolve(false) резолвился всегда, и restore_global писал «применены» даже без публикации */
 }
 function dumpLog(msg,err){var el=$('dumpLog');if(el){el.textContent=msg;el.style.color=err?'#ffb020':'#9aa7ae'}}
-$('dumpDl').onclick=function(){
-  if(!ready())return;
-  if(!boardOnline()){toast('Плата не на связи');return}
-  dumpLog('Запрашиваем дамп у платы…');
-  V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;   /* V13.3: чистим оба домена — дамп может прийти как sensor/data_dump */
-  sendRaw('button/dump_refresh/command','PRESS');
-  var n=0,iv=setInterval(function(){
-    var d=gTxt('data_dump');
-    if(d){clearInterval(iv);dumpSave(d)}
-    else if(++n>60){clearInterval(iv);dumpLog('Плата не ответила за 9 с. Получено MQTT-сообщений: '+DBG.mMsgs+'. Проверьте связь с брокером и тему data_dump, попробуйте ещё раз.',true)}
-  },150);
-};
-function dumpSave(json){
-  try{JSON.parse(json)}catch(e){dumpLog('Дамп повреждён: '+e.message,true);return}
-  var blob=new Blob([json],{type:'application/json'});
-  var ts=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
-  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='genset_dump_'+ts+'.json';
-  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(a.href);
-  dumpLog('Дамп сохранён: '+(json.length>1024?(json.length/1024).toFixed(1)+' КБ':json.length+' байт')+'. Файл можно загрузить обратно кнопкой «Загрузить дамп».');
+var RESTORE_TYPES={"ignition_idle_off":["switch"],"heater_off_run":["switch"],"heater_no_mains_off":["switch"],"heater_auto":["switch"],"heater_hide_main":["switch"],"heater_hide_note":["switch"],"poll_enabled":["switch"],"poll_on_boot":["switch"],"poll_1_enabled":["switch"],"poll_2_enabled":["switch"],"poll_3_enabled":["switch"],"poll_4_enabled":["switch"],"remember_state":["switch"],"stop_after_engine_stop":["switch"],"smart_fuel":["switch"],"manual_on_start":["switch"],"show_controller_state":["switch"],"remote_bind_ignition":["switch"],"remote_hide_main":["switch"],"remote_hide_note":["switch"],"notify_alarm":["switch"],"notify_alarm_clear":["switch"],"notify_mains_off":["switch"],"notify_mains_on":["switch"],"notify_start":["switch"],"notify_stop":["switch"],"notify_mode":["switch"],"notify_history":["switch"],"notify_ign_idle":["switch"],"auto_schedule":["switch"],"auto_schedule_note":["switch"],"auto_schedule_mon":["switch"],"auto_schedule_mon_i1":["switch"],"auto_schedule_mon_i2":["switch"],"auto_schedule_tue":["switch"],"auto_schedule_tue_i1":["switch"],"auto_schedule_tue_i2":["switch"],"auto_schedule_wed":["switch"],"auto_schedule_wed_i1":["switch"],"auto_schedule_wed_i2":["switch"],"auto_schedule_thu":["switch"],"auto_schedule_thu_i1":["switch"],"auto_schedule_thu_i2":["switch"],"auto_schedule_fri":["switch"],"auto_schedule_fri_i1":["switch"],"auto_schedule_fri_i2":["switch"],"auto_schedule_sat":["switch"],"auto_schedule_sat_i1":["switch"],"auto_schedule_sat_i2":["switch"],"auto_schedule_sun":["switch"],"auto_schedule_sun_i1":["switch"],"auto_schedule_sun_i2":["switch"],"notify_err":["switch"],"time_ntp_sync":["switch"],"time_controller_backup":["switch"],"web_heap_min":["number",0,120],"web_watchdog":["number",30,600],"stop_pause":["number",0,30],"ignition_idle_min":["number",1,240],"auto_schedule_hold_min":["number",0,120],"auto_schedule_mon_on1":["number",0,1439],"auto_schedule_mon_off1":["number",0,1439],"auto_schedule_mon_on2":["number",0,1439],"auto_schedule_mon_off2":["number",0,1439],"auto_schedule_tue_on1":["number",0,1439],"auto_schedule_tue_off1":["number",0,1439],"auto_schedule_tue_on2":["number",0,1439],"auto_schedule_tue_off2":["number",0,1439],"auto_schedule_wed_on1":["number",0,1439],"auto_schedule_wed_off1":["number",0,1439],"auto_schedule_wed_on2":["number",0,1439],"auto_schedule_wed_off2":["number",0,1439],"auto_schedule_thu_on1":["number",0,1439],"auto_schedule_thu_off1":["number",0,1439],"auto_schedule_thu_on2":["number",0,1439],"auto_schedule_thu_off2":["number",0,1439],"auto_schedule_fri_on1":["number",0,1439],"auto_schedule_fri_off1":["number",0,1439],"auto_schedule_fri_on2":["number",0,1439],"auto_schedule_fri_off2":["number",0,1439],"auto_schedule_sat_on1":["number",0,1439],"auto_schedule_sat_off1":["number",0,1439],"auto_schedule_sat_on2":["number",0,1439],"auto_schedule_sat_off2":["number",0,1439],"auto_schedule_sun_on1":["number",0,1439],"auto_schedule_sun_off1":["number",0,1439],"auto_schedule_sun_on2":["number",0,1439],"auto_schedule_sun_off2":["number",0,1439],"poll_duration":["number",30,600],"poll_keep_ign_min":["number",0,60],"history_max":["number",10,30],"fuel_tank_l":["number",1,1000],"fuel_sensor_error":["number",0,20],"poll_1_min":["number",1,1440],"poll_1_from":["number",0,23],"poll_1_to":["number",1,24],"poll_2_min":["number",1,1440],"poll_2_from":["number",0,23],"poll_2_to":["number",1,24],"poll_3_min":["number",1,1440],"poll_3_from":["number",0,23],"poll_3_to":["number",1,24],"poll_4_min":["number",1,1440],"poll_4_from":["number",0,23],"poll_4_to":["number",1,24],"net_eth_down":["number",10,300],"heat_temp_min":["number",0,60],"heat_temp_max":["number",1,80],"heat_pause_min":["number",0,60],"net_wifi_hold":["number",10,1440],"net_wifi_fail":["number",30,600],"net_priority":["select",["ethernet","wifi"]],"time_priority":["select",["Сначала NTP (интернет)","Сначала контроллер"]]};
+var arrays52=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss','h_fix'];
+var busyDump=false;
+function validBackup(o,full){
+  function bad(k){throw Error('Некорректный дамп: '+k)}
+  if(!o||Array.isArray(o)||typeof o!=='object'||!o.fw||typeof o.fw!=='string')bad('версия');
+  function between(v,a,b){return Number.isInteger(v)&&v>=a&&v<=b}
+  var max=o.history_max||30;
+  if(!between(max,10,30))bad('history_max');
+  var bounds={h_head:[0,max-1],h_count:[0,max],hist_schema:[1,1],last_starts:[-1,655359999],pending_starts:[0,655359999]};
+  Object.keys(bounds).forEach(function(k){if((full||k in o)&&!between(o[k],bounds[k][0],bounds[k][1]))bad(k)});
+  arrays52.forEach(function(k){
+    if(!full&&!(k in o))return;
+    if(!Array.isArray(o[k])||o[k].length!==30)bad(k);
+    o[k].forEach(function(v){
+      if(['h_fb','h_fa','h_hrs','h_peak'].includes(k)){
+        if(v!==null&&(!Number.isFinite(v)||Math.abs(v)>1e9))bad(k);
+      }else if(!between(v,0,k==='h_miss'?255:(k==='h_end'||k==='h_src'?2:4294967295)))bad(k);
+      if(k==='h_fix'&&((v&127)>101||((v>>>7)&127)>101))bad(k);
+    })
+  });
+  Object.keys(RESTORE_TYPES).forEach(function(k){
+    if(!(k in o)){if(full)bad(k);return}
+    var a=RESTORE_TYPES[k],v=o[k];
+    if(a[0]==='switch'?typeof v!=='boolean':a[0]==='number'?!between(v,a[1],a[2]):!a[1].includes(v))bad(k)
+  });
+  return o
 }
+function snapshot(){
+  return new Promise(function(resolve,reject){
+    var old=gTxt('data_dump'),ticks=0;
+    V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;
+    var iv=setInterval(function(){
+      var raw=gTxt('data_dump');
+      if(++ticks>100){clearInterval(iv);reject(Error('Нет нового дампа. Проверьте соединение и память платы.'));return}
+      if(!raw||raw===old&&raw.indexOf('"snapshot"')>=0)return;
+      clearInterval(iv);
+      try{var d=JSON.parse(raw);if(d.error)throw Error(d.error);
+        if(!d.fw||!Array.isArray(d.h_t0))throw Error('Неполный дамп');
+        if(d.snapshot)validBackup(d,true);
+        resolve(d)
+      }catch(e){reject(e)}
+    },120);
+    sendRaw('button/dump_refresh/command','PRESS').catch(function(e){clearInterval(iv);reject(e)})
+  })
+}
+function downloadBackup(o){
+  var json=JSON.stringify(o),blob=new Blob([json],{type:'application/json'});
+  var a=document.createElement('a'),url=URL.createObjectURL(blob);
+  a.href=url;a.download='genset_dump_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
+  return a.download
+}
+$('dumpDl').onclick=async function(){
+  if(!ready()||!boardOnline()||busyDump)return;
+  busyDump=true;dumpLog('Запрашиваем дамп…');
+  try{dumpLog('Скачивание запрошено. Проверьте файл '+downloadBackup(await snapshot()))}
+  catch(e){dumpLog(e.message,true)}finally{busyDump=false}
+};
 $('dumpUl').onclick=function(){$('dumpFile').click()};
-$('dumpFile').onchange=function(){
-  var f=this.files[0];if(!f)return;
-  if(!ready()){toast('Нет связи');return}
-  var r=new FileReader();
-  r.onload=function(){var data;try{data=JSON.parse(r.result)}catch(e){dumpLog('Файл не JSON: '+e.message,true);return}dumpRestore(data)};
-  r.onerror=function(){dumpLog('Не удалось прочитать файл',true)};
-  r.readAsText(f);this.value='';
+$('dumpFile').onchange=async function(){
+  var f=this.files[0];this.value='';if(!f||!ready()||busyDump)return;
+  try{
+    if(f.size>131072)throw Error('Файл больше 128 КБ');
+    var data=JSON.parse((await f.text()).replace(/^\uFEFF/,''));
+    if(!data.snapshot&&data.net_priority==='eth')data.net_priority='ethernet';
+    validBackup(data,!!data.snapshot);
+    if(!Object.keys(data).some(k=>RESTORE_TYPES[k]||GLOBAL_KEYS[k]))throw Error('Нет настроек GenRem');
+    ask('Восстановить данные?','Настройки и история из файла заменят данные на плате. Проверьте выбранное устройство. Автоматика может изменить режим работы.',()=>dumpRestore(data))
+  }catch(e){dumpLog(e.message,true)}
 };
-function dumpRestore(data){
-  var tasks=[];
-  for(var k in data){
-    if(k==='fw')continue;
-    var v=data[k];
-    if(GLOBAL_KEYS[k]){
-      if(Array.isArray(v)){
-        // дробим массив на куски ≤240 символов (max_length text = 255): key=idx:csv
-        var i0=0;
-        while(i0<v.length){
-          var s='',j=i0;
-          while(j<v.length&&(s+(j>i0?',':'')+v[j]).length<=240){s+=(j>i0?',':'')+v[j];j++;}
-          if(j==i0){s=String(v[i0]);j=i0+1;}
-          tasks.push({sub:'text/restore_global/command',payload:k+'='+i0+':'+s});
-          i0=j;
-        }
-      } else tasks.push({sub:'text/restore_global/command',payload:k+'='+String(v)});
-    }
-    else if(entDom(k)){
-      var dom=entDom(k);
-      if(dom==='number')tasks.push({sub:'number/'+k+'/command',payload:String(v)});
-      else if(dom==='switch')tasks.push({sub:'switch/'+k+'/command',payload:v?'ON':'OFF'});
-      else if(dom==='select')tasks.push({sub:'select/'+k+'/command',payload:String(v)});
-    }
-  }
-  if(!tasks.length){dumpLog('В файле нет знакомых данных',true);return}
-  var i=0;
-  (function next(){
-    if(i>=tasks.length){dumpLog('Восстановлено значений: '+tasks.length+'. Настройки и история применены.');return}
-    var t=tasks[i];dumpLog('Восстановление… '+(i+1)+' из '+tasks.length);
-    i++;sendRaw(t.sub,t.payload).then(function(){setTimeout(next,40)},function(e){dumpLog('Ошибка на '+i+': '+(e&&e.message?e.message:'нет связи'),true);setTimeout(next,40)});   /* V13.4: пауза 40 мс между публикациями — плата успевает обработать каждую команду restore_global и publish_history, и виден прогресс (раньше все ~15 задач улетали одним микротаск-пакетом) */
-  })();
+function equal52(a,b){
+  if(Array.isArray(a))return Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>equal52(v,b[i]));
+  return a===b||typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<0.001
 }
+async function dumpRestore(data){
+  if(busyDump)return;
+  busyDump=true;
+  try{
+    if(!boardOnline()||g('binary_sensor/running')==='ON')throw Error('Проверьте связь и остановку двигателя');
+    validBackup(data,!!data.snapshot);
+    var tasks=[],keys=Object.keys(RESTORE_TYPES).concat(['hist_schema','last_starts','pending_starts'],arrays52,['h_head','h_count']).filter(k=>k in data);
+    var before=data.snapshot?await snapshot():null;
+    if(before&&!before.snapshot)throw Error('Для этой копии нужна прошивка 19.5.2');
+    for(var k of keys){
+      var v=data[k];
+      if(before&&equal52(v,before[k])&&k!=='pending_starts')continue;
+      if(GLOBAL_KEYS[k]){
+        if(Array.isArray(v)){
+          var pos=0;
+          while(pos<v.length){
+            var line=k+'='+pos+':',values=[];
+            while(pos<v.length&&(line+values.concat(String(v[pos])).join(',')).length<=246)values.push(String(v[pos++]));
+            if(!values.length)throw Error('Слишком большое поле '+k);
+            tasks.push(['text/restore_global/command',line+values.join(',')])
+          }
+        }else tasks.push(['text/restore_global/command',k+'='+v])
+      }else{
+        var dom=RESTORE_TYPES[k][0];tasks.push([dom+'/'+k+'/command',dom==='switch'?(v?'ON':'OFF'):String(v)])
+      }
+    }
+    for(var i=0;i<tasks.length;i++){
+      if(!boardOnline()||g('binary_sensor/running')==='ON')throw Error('Связь или состояние двигателя изменились');
+      dumpLog('Восстановление… '+(i+1)+' из '+tasks.length);
+      await sendRaw(tasks[i][0],tasks[i][1]);await new Promise(r=>setTimeout(r,85))
+    }
+    if(before){
+      await new Promise(r=>setTimeout(r,650));
+      var read=await snapshot(),bad=keys.filter(k=>!equal52(data[k],read[k]));
+      if(bad.length)throw Error('Не подтверждены поля '+bad.slice(0,5).join(', '));
+      dumpLog('Восстановлено и проверено. Полей: '+keys.length)
+    }else dumpLog('Восстановлено по старому формату. Отправлено команд: '+tasks.length+'. Обратная сверка недоступна.')
+  }catch(e){dumpLog('Восстановление прервано. '+e.message+'. Возможна частичная запись.',true)}finally{busyDump=false}
+}
+// Stored overlays use two 7-bit percentages and tenths of engine hours. Zero means absent.
+function fixes(v){return {fb:(v&127)?(v&127)-1:null,fa:((v>>>7)&127)?((v>>>7)&127)-1:null,hrs:(v>>>14)?((v>>>14)-1)/10:null}}
+function repairPlan(o){
+  var runs=[],max=o.history_max,newFix=o.h_fix.slice(),stats=[0,0];
+  for(let n=o.h_count;n>0;n--){
+    let i=(o.h_head+max-n)%max;
+    runs.push({i:i,sec:o.h_dur[i],fb:o.h_fb[i],fa:o.h_fa[i],peak:o.h_peak[i],miss:o.h_miss[i],end:o.h_end[i],hrs:o.h_hrs[i],epoch:o.h_t0[i]})
+  }
+  fuelReplay(runs,o.fuel_sensor_error);
+  function valid(v){return Number.isFinite(v)&&v>=0&&v<=100}
+  runs.forEach(function(r,n){
+    var a=runs[n-1],b=runs[n+1],before=null,after=null,hours=null;
+    var linked=a&&r.miss===0&&a.epoch&&r.epoch>=a.epoch+a.sec;
+    var next=b&&b.miss===0&&r.epoch&&b.epoch>=r.epoch+r.sec;
+    if(!valid(r.fb)&&linked&&valid(r.est.before)&&valid(a.fa))before=r.est.before;
+    if(!valid(r.fa)&&r.end!==2&&r.miss===0){
+      if(r.est.samples&&valid(r.est.after)&&r.sec>0&&r.sec<=604800&&(valid(r.fb)||before!==null))after=r.est.after;
+      else if(next&&valid(b.fb)&&valid(r.fb)&&b.fb<=r.fb&&r.fb-b.fb<=Math.max(2,r.sec/3600*12))after=b.fb;
+    }
+    if(r.hrs===null&&linked&&next&&Number.isFinite(a.hrs)&&a.hrs>=0&&b.hrs===a.hrs&&a.hrs<26214)hours=a.hrs;
+    function pack(x){return x===null?0:Math.round(x)+1}
+    var v=(pack(before)+(pack(after)<<7)+(pack(hours===null?null:hours*10)<<14))>>>0;
+    if(v!==newFix[r.i]){stats[0]++;stats[1]+=Number(before!==null)+Number(after!==null)+Number(hours!==null)}
+    newFix[r.i]=v
+  });
+  return {values:newFix,rows:stats[0],fields:stats[1]}
+}
+function backupLocal(o){
+  var s=JSON.stringify(o);
+  localStorage.setItem('genrem_before_repair',s);
+  if(localStorage.getItem('genrem_before_repair')!==s)throw Error('Локальная копия не прошла проверку');
+  return downloadBackup(o)
+}
+async function autoRepair(){
+  if(busyDump||!ready())return;
+  var status=$('repairStatus');busyDump=true;
+  function msg(t){status.textContent=t}
+  try{
+    if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Нужны связь и остановленный двигатель');
+    msg('Получение данных платы…');
+    var o=await snapshot();
+    if(!o.snapshot)throw Error('Нужна прошивка 19.5.2');
+    var file=backupLocal(o),plan=repairPlan(o);
+    if(!plan.rows){msg('Копия создана. Нет изменений с достаточными данными.');return}
+    msg('Резервная копия создана. Изменения ожидают подтверждения.');
+    ask('Проверить и применить?','Проверьте скачивание '+file+'. Изменится записей: '+plan.rows+'. Оценок: '+plan.fields+'. Исходные замеры сохранятся.',async function(){
+      if(busyDump)return;busyDump=true;
+      try{
+        var latest=await snapshot();
+        if(g('binary_sensor/running')!=='OFF'||!latest.snapshot||Object.keys(o).some(k=>k!=='snapshot'&&!equal52(o[k],latest[k])))throw Error('Данные изменились. Начните заново');
+        msg('Запись и сверка…');
+        await sendRaw('text/restore_global/command','fix='+latest.snapshot+plan.values.map(v=>v.toString(16).padStart(8,'0')).join(''));
+        await new Promise(r=>setTimeout(r,750));var result=await snapshot();
+        if(!equal52(plan.values,result.h_fix))throw Error('Плата не подтвердила запись. Проверьте паузу после остановки');
+        msg('Проверено. Обновлено записей: '+plan.rows+'. Замеры сохранены.')
+      }catch(e){msg(e.message)}finally{busyDump=false}
+    })
+  }catch(e){msg('Без записи. '+e.message)}finally{busyDump=false}
+}
+
 /* ---------- V16..V16.1: редактор истории запусков ---------- */
 /* V16: грузит дамп, даёт добавить/удалить/изменить записи, сохраняет на плату через restore_global.
    V16.1: список записей — компактный, как блок истории на главной: «дата · длительность» + теги
@@ -1481,12 +1634,17 @@ function openHistEditor(){
   },150);
 }
 DLGS.openHistEditor=openHistEditor;
+DLGS.repair=autoRepair;
+DLGS.lastRepair=function(){
+  try{var d=JSON.parse(localStorage.getItem('genrem_before_repair'));validBackup(d,true);downloadBackup(d)}
+  catch(e){$('repairStatus').textContent='Нет резервной копии на этом устройстве.'}
+};
 function histEditRender(obj,status){
   var M=parseInt(obj.history_max,10);if(!isFinite(M)||M<10)M=20;if(M>30)M=30;
   var cnt=parseInt(obj.h_count,10)||0,head=parseInt(obj.h_head,10)||0;
   var at=function(a,i){a=obj[a];return(a&&a.length>i)?a[i]:0};
   var recs=[];
-  for(var k=0;k<cnt;k++){var i=((head-1-k)%M+M)%M;recs.push({miss:at('h_miss',i),seconds:at('h_dur',i),t0:at('h_t0',i),dur:Math.round((+at('h_dur',i)||0)/60),fb:at('h_fb',i)==null?null:+at('h_fb',i),fa:at('h_fa',i)==null?null:+at('h_fa',i),hrs:at('h_hrs',i)==null?null:+at('h_hrs',i),peak:at('h_peak',i)==null?null:+at('h_peak',i),src:+at('h_src',i)||0,end:+at('h_end',i)||0})}
+  for(var k=0;k<cnt;k++){var i=((head-1-k)%M+M)%M;recs.push({fix:at('h_fix',i)||0,miss:at('h_miss',i),seconds:at('h_dur',i),t0:at('h_t0',i),dur:Math.round((+at('h_dur',i)||0)/60),fb:at('h_fb',i)==null?null:+at('h_fb',i),fa:at('h_fa',i)==null?null:+at('h_fa',i),hrs:at('h_hrs',i)==null?null:+at('h_hrs',i),peak:at('h_peak',i)==null?null:+at('h_peak',i),src:+at('h_src',i)||0,end:+at('h_end',i)||0})}
   recs.sort(function(a,b){return (b.t0||0)-(a.t0||0)});   /* V16.2: сортировка от новой к старой сверху вниз — по метке времени, а не по позиции кольца (гарантирует порядок даже после ручного редактирования/восстановления дампа) */
   HIST_RECS=recs;
   histEditDraw(status,M);
@@ -1567,10 +1725,10 @@ function histEditSave(){
   if(recs.length>M){toast('Слишком много записей (max '+M+')');return}
   var status=$('histEditStatus');status.style.color='#9aa7ae';status.textContent='Сохранение…';
   var oldest=recs.slice().reverse();
-  var keys=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss'];
+  var keys=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss','h_fix'];
   var A={};keys.forEach(function(k){A[k]=[]});
   for(var i=0;i<M;i++){var r=oldest[i];
-    A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?(Math.round(r.seconds/60)===r.dur?r.seconds:Math.round(r.dur*60)):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_miss[i]=r?(r.miss==null?255:r.miss):0;
+    A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?(Math.round(r.seconds/60)===r.dur?r.seconds:Math.round(r.dur*60)):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_fix[i]=r&&r.fix||0;A.h_miss[i]=r?(r.miss==null?255:r.miss):0;
   }
   var tasks=[{sub:'text/restore_global/command',payload:'h_count='+recs.length},{sub:'text/restore_global/command',payload:'h_head='+(recs.length%M)}];
   keys.forEach(function(k){var arr=A[k],i0=0;
@@ -1702,21 +1860,47 @@ function otaNormUrl(u){
   return u;
 }
 window.otaNormUrl=otaNormUrl;   /* V18.8: наружу — отладка из консоли и автопроверки */
+var otaWait=null;
+function otaMsg(text,error){
+  var e=$('otaUrlSt');e.textContent=text;e.style.color=error?'#ff9e92':'#92d7b0';
+}
+function endOta(message,err){
+  if(otaWait)clearTimeout(otaWait.timer);
+  otaWait=null;$('otaUrlGo').disabled=false;otaMsg(message,err)
+}
+function otaFeed(key){
+  if(!otaWait)return;
+  var m=String(V[key]||'');
+  if(/\/ota_status$/.test(key)){
+    if(/^(Отказ|ошибка)/i.test(m)){endOta(m,true);return}
+    if(!/^(OTA:|обнов)/i.test(m))return;
+    if(/^обновлено/.test(m))otaWait.restarting=true;
+    otaWait.received=true;otaMsg(m);
+    clearTimeout(otaWait.timer);otaWait.timer=setTimeout(function(){endOta('Нет подтверждения результата. Проверьте версию платы перед повторной попыткой.',true)},180000)
+  }
+  if(/\/firmware_release$/.test(key)&&m&&otaWait.received&&m!==otaWait.previous)
+    endOta('Плата передала новую версию '+m,false);
+}
 $('otaUrlGo').onclick=function(){
-  if(!ready()){toast('Нет связи с брокером');return}
-  if(!boardOnline()){toast('Плата не на связи');return}
-  var raw=$('otaUrlInp').value.trim();
-  var u=otaNormUrl(raw);
-  if(!u){$('otaUrlSt').textContent='Введите URL файла прошивки';$('otaUrlSt').style.color='#ffb0a8';return}
-  if(u.indexOf('https://')!==0){$('otaUrlSt').textContent='URL должен начинаться с https://';$('otaUrlSt').style.color='#ffb0a8';return}
-  if(g('binary_sensor/running')==='ON'){$('otaUrlSt').textContent='Остановите двигатель перед обновлением';$('otaUrlSt').style.color='#ffb0a8';return}
-  var md5=$('otaMd5Inp').value.trim().toLowerCase().replace(/[^0-9a-f]/g,'');
-  if(md5 && md5.length!==32){$('otaUrlSt').textContent='MD5 должен быть 32 hex-символа';$('otaUrlSt').style.color='#ffb0a8';return}
-  var payload=md5?JSON.stringify({url:u,md5:md5}):u;
-  ask('Отправить прошивку на плату?','Плата скачает '+u+(md5?' с указанным MD5.':' (MD5 будет взят из URL+.md5).')+(u!==raw?' Ссылка преобразована в прямую (raw).':'')+' Плата проверит условия (двигатель остановлен, MQTT жив, батарея ≥11 В). После записи — перезагрузка, управление недоступно около минуты. Отказ — в уведомлении и журнале.',function(){
-    var ok=mqttPublish(cfg.prefix+'/text_sensor/ota_url/command',payload);
-    if(ok){$('otaUrlSt').textContent='Команда отправлена. Плата проверит условия и начнёт загрузку. Результат — в уведомлении и журнале платы.';$('otaUrlSt').style.color='#8ff0be';toast('Команда cloud OTA отправлена')}
-    else{$('otaUrlSt').textContent='Команда не отправлена (нет связи с брокером)';$('otaUrlSt').style.color='#ffb0a8'}
+  if(otaWait)return;
+  if(!ready()||!boardOnline()){otaMsg('Нет связи с платой',true);return}
+  var u=otaNormUrl($('otaUrlInp').value.trim()),md5=$('otaMd5Inp').value.trim().toLowerCase();
+  if(!/^https:\/\/[^/?#@\s]+\/[^#\s]*\.ota\.bin(?:\?[^#\s]+)?$/.test(u)||u.length>1024||/[@\\]/.test(u)||/TEST_ONLY/i.test(u)){
+    otaMsg('Укажите HTTPS-ссылку на рабочий файл .ota.bin',true);return
+  }
+  if(g('binary_sensor/running')!=='OFF'){otaMsg('Проверьте остановку двигателя',true);return}
+  if((md5&&!/^[a-f0-9]{32}$/.test(md5))||(!md5&&u.includes('?'))){otaMsg('Нужен MD5 файла, ровно 32 hex-символа',true);return}
+  var ticket=gTxt('ota_ticket');
+  if(!/^[a-f0-9]{16}$/.test(ticket||'')){otaMsg('Нет билета OTA. Нужна прошивка 19.5.2 или новее. Проверьте связь.',true);return}
+  ask('Обновить прошивку?', 'Источник '+new URL(u).hostname+'. Проверьте, что двигатель остановлен, выбран Stop, автоматический запуск исключён и питание стабильно. После записи плата перезапустится.',function(){
+    if(!boardOnline()||ticket!==gTxt('ota_ticket')||g('binary_sensor/running')!=='OFF'){otaMsg('Состояние изменилось. Повторите проверку.',true);return}
+    var w=otaWait={previous:gTxt('firmware_release'),received:false};
+    $('otaUrlGo').disabled=true;
+    otaMsg('Отправка запроса…');
+    w.timer=setTimeout(function(){if(otaWait===w)endOta('Нет ответа платы. Проверьте MQTT и состояние контроллера.',true)},25000);
+    mqttPublishQos1(cfg.prefix+'/text_sensor/ota_url/command',JSON.stringify({url:u,md5:md5,ticket:ticket}),
+      function(){if(w===otaWait&&!w.received)otaMsg('Брокер принял запрос. Ждём проверку платы…')},
+      function(){if(w===otaWait&&!w.received)endOta('Не получено подтверждение брокера',true)})
   });
 };
 
@@ -1912,6 +2096,8 @@ var SETUP=[
   {t:'sub',name:'История запусков',rows:[
    {t:'num',k:'history_max',lb:'Записей в истории запусков',min:10,max:30,step:1,hint:'Сколько последних запусков хранить на плате (10–30, по умолчанию 20). При уменьшении значения старые записи сверх нового лимита остаются в памяти до перезаписи кольцом, но не показываются. Больше 30 плата не хранит — массивы рассчитаны на 30.'},
    {t:'btnAsk',k:'clear_history',lb:'Очистить историю запусков',cmd:'button/clear_history/command',ask:'Все записи запусков будут удалены из памяти платы.',ok:'История очищена',hint:'Удаляет записи истории на плате. Моточасы, аварии и средняя длительность обновятся после ответа платы.'},
+   {t:'btnDlg',lb:'Автоматический рефакторинг записей',fn:'repair'},
+   {t:'btnDlg',lb:'Скачать копию до исправления',fn:'lastRepair'},
    {t:'btnDlg',lb:'Редактор истории',fn:'openHistEditor',hint:'Открывает модальный редактор записей истории: добавить, удалить, изменить поля (дата, длительность, топливо, моточасы, пик, источник, тип остановки). Правки замещают текущую историю на плате через restore_global — плата сама обновит историю и статистику.'}]}]},
  {sec:'Двигатель',rows:[
   {t:'sub',name:'Подогрев двигателя',rows:[
@@ -2097,6 +2283,11 @@ function buildRows(rows,det){
       var bb=el('button','sbtn',r.lb);bb.style.cssText='width:100%';
       bb.onclick=function(){if(!ready())return;if(typeof DLGS[r.fn]==='function')DLGS[r.fn]()};
       row.appendChild(bb);
+      if(r.fn==='repair'){
+        bb.id='repairBtn';bb.style.cssText+=';height:auto;white-space:normal;padding:10px;width:100%';
+        row.style.display='block';
+        var st=el('div','unit','Сохраняет копию и заполняет только обоснованные пропуски.');st.id='repairStatus';st.setAttribute('role','status');row.appendChild(st)
+      }
     }else if(r.t==='dt'){
       /* V17.2 (п.2): выбор даты и времени нативными полями календаря/часов (datetime-local) —
          руками набирать не нужно. Значение «ГГГГ-ММ-ДДTHH:MM:SS» переводится в
@@ -2296,7 +2487,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5.2').catch(function(){}) } catch(e){}
 }
 </script>
 </body>

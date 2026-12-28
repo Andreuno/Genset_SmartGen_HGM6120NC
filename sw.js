@@ -1,4 +1,4 @@
-/* Genset PWA — service worker панели генератора (V19.5).
+/* Genset PWA — service worker панели генератора (V19.5.2).
    Оболочка (панель + иконки) живёт в кэше: приложение открывается без интернета,
    а MQTT-трафик (wss://) SW не трогает — телеметрия и команды работают как обычно.
    Обновление: stale-while-revalidate — при каждом открытии свежая версия подкачивается
@@ -13,7 +13,7 @@
    всегда приходит из сети; URL манифеста и sw.js на странице дополнены параметром
    ?v= (обход HTTP-кэша GitHub Pages, max-age=600). V19.0.0: версия кэша поднята вместе
    с выпуском (в панели — сноска «Версия интерфейса — 19.0.0»). */
-var CACHE = 'genset-pwa-v19.5';
+var CACHE = 'genset-pwa-v19.5.2';
 var ASSETS = [
   './index.html',
   './icon-192.png',
@@ -25,7 +25,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k.startsWith('genset-pwa-v') && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
