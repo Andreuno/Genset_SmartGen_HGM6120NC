@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.4.1">
+<link rel="manifest" href="manifest.webmanifest?v=19.5">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -306,7 +306,13 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div>
   <div class="c3">
   <div class="h">История запусков <span class="dim" style="font-weight:400">(последние <span id="histN">—</span>)</span></div>
+  <div id="smartStat" class="dim" style="padding:0 12px 8px" hidden></div>
   <div class="card hist" id="hist"></div>
+  <dialog id="runDetails" style="box-sizing:border-box;width:min(92vw,460px);max-height:85dvh;border:1px solid #48545e;border-radius:18px;background:#1c232a;color:#ecf0f3;padding:18px">
+    <h3 style="margin:0">Сведения о запуске</h3>
+    <p id="runText" style="white-space:pre-line;line-height:1.55;font-size:15px"></p>
+    <form method="dialog"><button style="width:100%;padding:12px;border-radius:12px;color:white;background:#295f94">Закрыть</button></form>
+  </dialog>
   <!-- V15.9 (п.4): статистика запусков из истории — плитки в стиле блока «Двигатель». V16.2: аварийные остановы —
        «X из Y» (количество аварий / число записей в истории), а не процент. Растущее число аварий — признак проблем с двигателем.
        Очистка истории перенесена в Настройки платы → «История запусков»; последний запуск убран с главной (есть в истории). -->
@@ -318,7 +324,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.4.1</div>
+<div class="uiVer">Версия интерфейса — 19.5</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -686,6 +692,9 @@ function checkTracked(key){
   for(var i=TRACKED.length-1;i>=0;i--){
     var r=TRACKED[i];
     if(r.done){TRACKED.splice(i,1);continue}
+    if(r.key==='binary_sensor/running'&&r.want==='ON'&&/^(text_sensor|sensor)\/start_result$/.test(key)&&/^Отказ Start/.test(V[key])){
+      r.done=true;if(BUSY.rec===r)busyHide();toast(V[key]);TRACKED.splice(i,1);continue
+    }
     /* V18.2: обычная запись ждёт точного значения r.want; запись опроса (r.poll) — любое
        терминальное значение poll_status (POLL_DONE). */
     if(r.key===key&&((!r.poll&&V[key]===r.want)||(r.poll&&POLL_DONE.test(String(V[key]||''))))){
@@ -1076,6 +1085,82 @@ function render(){
   renderSettings();
   renderHist();
 }
+// V19.5. Replay persisted samples chronologically. No output goes to a controller.
+function fuelReplay(records,error){
+  var tol=Math.max(2,Math.min(20,Number(error)||0)),anchor=null,candidate=null,rates=[];
+  function valid(x){return Number.isFinite(x)&&x>=0&&x<=100}
+  function median(){var a=rates.slice().sort(function(x,y){return x-y});return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:null}
+  records.forEach(function(r){
+    var hours=r.sec/3600, weight=valid(r.peak)?0.65+0.007*r.peak:1;
+    var before=valid(r.fb)?r.fb:null, after=valid(r.fa)?r.fa:null;
+    var rate=median(), predicted=rate===null?0:rate*hours*weight;
+    var gap=r.miss>0&&r.miss!==255;
+    var why=[],safe=hours>0&&hours<=168&&r.end!==2&&!gap;
+    if(gap)why.push('Есть пропуски в истории');
+    if(r.end===2)why.push('Перезагрузка, длительность приблизительная');
+    if(anchor!==null&&before!==null&&Math.abs(before-anchor)>tol){
+      if(candidate!==null&&Math.abs(before-candidate)<=tol){
+        why.push(before>anchor?'Вероятная дозаправка подтверждена повторным замером':'Подтверждён новый уровень');
+        anchor=before;
+      }else{
+        why.push(before>anchor?'Возможна дозаправка или выброс, нужно подтверждение':'Резкое падение, нужно подтверждение');
+        before=null;
+      }
+    }
+    candidate=null;
+    var start=before===null?anchor:before;
+    if(before===null)why.push('Нет надёжного замера до запуска');
+    var forecast=start===null?null:Math.max(0,start-(safe?predicted:0));
+    var limit=rate===null?tol+hours*12:tol+predicted*0.7;
+    var ok=after!==null&&(start===null||(after<=start+tol&&Math.abs(after-forecast)<=limit));
+    if(!ok){
+      if(after===null&&valid(r.fb)&&before===null)candidate=r.fb;
+      if(after!==null){candidate=after;why.push(after>start?'Рост уровня, возможна дозаправка':'Выброс после остановки')}
+      else why.push('Нет замера после остановки');
+    }
+    if(safe&&ok&&before!==null&&hours>=0.25&&before-after>0.5){
+      var sample=(before-after)/(hours*weight);
+      if(sample<=15&&(rates.length<3||(sample>=rate/3&&sample<=rate*3)))rates.push(sample);
+    }
+    var end=ok?after:forecast;
+    if(ok&&safe&&rate!==null&&forecast!==null&&Math.abs(after-forecast)<=tol)
+      end=0.65*after+0.35*forecast;
+    if(!ok&&start!==null)why.push(rate!==null&&safe?'Прогноз по истории и пику нагрузки':'Последний уровень без прогноза расхода');
+    r.est={before:start,after:end,reason:why.join('. ')||'Замеры согласованы',samples:rates.length};
+    anchor=end;
+  });
+  return {rate:median(),samples:rates.length,level:anchor};
+}
+function unpackRun(line){
+  var p=line.split(' | '), d=(p[5]||'').split(',').map(Number);
+  if(d.length!==9)return null;
+  return {epoch:d[0],sec:d[1],hrs:d[2],fb:d[3],fa:d[4],peak:d[5],src:d[6],end:d[7],miss:d[8]};
+}
+function fuelLabel(x,tank){
+  if(!Number.isFinite(x))return 'нет данных';
+  return (+x.toFixed(2))+'% ('+(tank>0?(x*tank/100).toFixed(1)+' л':'литры недоступны')+')'+(x<0||x>100?' вне диапазона':'');
+}
+function runDetails(p,r,src,tank){
+  var missing='нет данных', rest=p[4]||'', match=rest.match(/\+(\d+)/);
+  var gap=r?r.miss:match?+match[1]:255;
+  var result=r?r.end:/АВАРИЯ/.test(rest)?1:/перезагр/.test(rest)?2:0;
+  var lines=['Начало по часам контроллера/платы — '+(!p[0]||p[0].includes('--')?missing:p[0])+(r&&r.epoch?' (Unix '+r.epoch+')':''),
+    'Длительность — '+(r?(r.sec||result!==2?r.sec+' с ('+p[1]+')':missing):p[1]||missing)];
+  if(r){
+    lines.push('Замер до — '+fuelLabel(r.fb,tank),'Замер после — '+fuelLabel(r.fa,tank));
+    if(r.est)lines.push('Оценка до → после — '+fuelLabel(r.est.before,tank)+' → '+fuelLabel(r.est.after,tank),r.est.reason);
+  }else lines.push('Топливо до → после — '+(p[2]||missing).replace(/—/g,missing));
+  lines.push('Литры рассчитаны по текущему объёму бака.',
+    'Пиковая нагрузка — '+(r?(Number.isFinite(r.peak)?r.peak+'%':missing):(p[3]||missing).replace(/^пик /,'')),
+    'Моточасы всего — '+(r&&Number.isFinite(r.hrs)?r.hrs+' ч':missing),
+    'Источник по признакам запуска — '+(r?['ключ или местная кнопка','приложение','автоматика'][r.src]||missing:src),
+    'Завершение — '+(['без зарегистрированной аварии','аварийная остановка','перезагрузка платы, причина неизвестна, время приблизительное'][result]||missing),
+    'Пропущено — '+(gap===255?missing:gap===254?'не менее 254':gap),
+    'Разница счётчика SmartGen за вычетом записанных пусков с последней сверки. Время пропущенных пусков неизвестно.');
+  $('runText').textContent=lines.join('\n');
+  $('runDetails').showModal();
+}
+
 var lastHist=null;
 function renderHist(){
   var h=gTxt('run_history')||'';
@@ -1087,7 +1172,10 @@ function renderHist(){
   var hv=num('number/history_max');
   var hm=(hv!==null&&hv>=10&&hv<=30)?Math.round(hv):30;
   var histN=$('histN');if(histN)histN.textContent=(hv!==null&&hv>=10&&hv<=30)?String(hm):'—';
-  if(h===lastHist)return;lastHist=h;
+  var smart=g('switch/smart_fuel')==='ON',tank=num('number/fuel_tank_l'),err=num('number/fuel_sensor_error');
+  var signature=JSON.stringify([h,hm,smart,tank,err]);
+  if(signature===lastHist)return;lastHist=signature;
+  $('smartStat').hidden=true;
   var box=$('hist');box.textContent='';
   if(!h){box.appendChild(el('div','hrow dim','данных пока нет'));return}
   if(h.indexOf('нет записей')===0){box.appendChild(el('div','hrow dim','запусков пока не было'));return}
@@ -1098,19 +1186,31 @@ function renderHist(){
      но сортировка гарантирует порядок после ручного редактирования/восстановления дампа. */
   var hasDec=lines.some(function(l){return /^\d\d\.12 /.test(l)});
   function hkey(line){var m=line.match(/^(\d\d)\.(\d\d) (\d\d):(\d\d)/);if(!m)return -1;var mo=+m[2],dd=+m[1],hh=+m[3],mi=+m[4];if(hasDec&&mo===1)mo=13;return mo*1000000+dd*10000+hh*100+mi}
-  lines.sort(function(a,b){return hkey(b)-hkey(a)});
-  lines.slice(0,hm).forEach(function(line){
+  if(!lines.every(unpackRun))lines.sort(function(a,b){return hkey(b)-hkey(a)});
+  var recs=lines.slice(0,hm).map(unpackRun);
+  if(smart){
+    var stat=fuelReplay(recs.filter(Boolean).reverse(),err);
+    $('smartStat').hidden=false;
+    $('smartStat').textContent='Оценка после последнего запуска: '+fuelLabel(stat.level,tank)+
+      ' · Расчёт при пике 50%: '+(stat.rate!==null&&tank>0?(stat.rate*tank/100).toFixed(2)+' л/ч':'нет данных')+' · Обучающих записей: '+stat.samples;
+  }
+  lines.slice(0,hm).forEach(function(line,index){
     var p=line.split(' | ');
     var row=el('div','hrow');
+    var record=recs[index];
+    row.tabIndex=0; row.setAttribute('role','button');row.style.cursor='pointer';
+    row.onclick=function(){runDetails(p,record,src?src[0]:'нет данных',tank)};
+    row.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}};
     if(p.length<5){row.textContent=line;box.appendChild(row);return}
     var rest=p[4],a=el('div','a'),b=el('b',null,p[0]+' · '+p[1]),tags=el('span','tags');
     var src=/прил\./.test(rest)?['приложение','ap']:/авто/.test(rest)?['авто','au']:['ключ',''];
     tags.appendChild(el('span','tag '+src[1],src[0]));
     if(/АВАРИЯ/.test(rest))tags.appendChild(el('span','tag al','авария'));
     if(/\(перезагр\.\)/.test(rest))tags.appendChild(el('span','tag','перезагрузка'));
-    var mm=rest.match(/\+(\d+)/);if(mm)tags.appendChild(el('span','tag','+'+mm[1]+' пропущено'));
+    var mm=rest.match(/\+(\d+)/);if(mm)tags.appendChild(el('span','tag',(+mm[1]===254?'не менее 254':'+'+mm[1])+' пропущено'));
     a.appendChild(b);a.appendChild(tags);row.appendChild(a);
     row.appendChild(el('div','dim','топливо '+p[2]+' · '+p[3].replace(/^пик\s*/,'пик нагрузки ')));
+    if(record&&record.est)row.appendChild(el('div','dim','Оценка: '+fuelLabel(record.est.before,tank)+' → '+fuelLabel(record.est.after,tank)));
     box.appendChild(row);
   });
 }
@@ -1250,11 +1350,13 @@ function cmd(c){
   }
   if(c==='start'){
     if(running){toast('Двигатель уже работает.');return}
-    if(g('binary_sensor/mode_manual')!=='ON'){toast('Start принимается в режиме Manual.');return}
-    ask('Запустить двигатель?','Проверьте топливо, вентиляцию и что рядом нет людей.',function(){
+    var fromStop=g('binary_sensor/mode_stop')==='ON'&&g('switch/manual_on_start')==='ON';
+    if(g('binary_sensor/mode_auto')==='ON'||(g('binary_sensor/mode_stop')==='ON'&&g('binary_sensor/mode_manual')==='ON')||(!fromStop&&g('binary_sensor/mode_manual')!=='ON')){toast('Для Start нужен Manual или переход из Stop по настройке.');return}
+    if(g('binary_sensor/alarm_shutdown')==='ON'||g('binary_sensor/emergency_stop')==='ON'){toast('Start запрещён: аварийная остановка');return}
+    ask('Запустить двигатель?',(fromStop?'Сначала плата запросит и проверит Manual. ':'')+'Проверьте топливо, вентиляцию и что рядом нет людей.',function(){
       /* V15.9 (п.12): подтверждение — running='ON' за 30 с (стартер+прогрев). Если не запустился — toast.
          V18.2: всё время ожидания крутится оверлей, статус контроллера (прогрев и т.п.) — под спиннером. */
-      sendTracked('button/cmd_start/command','PRESS','Команда Start отправлена','binary_sensor/running','ON','Двигатель запущен',30,'Запускаем двигатель…');
+      sendTracked('button/cmd_start/command','PRESS','Команда Start отправлена','binary_sensor/running','ON','Двигатель запущен',50,'Запускаем двигатель…');
     });
   }
   if(c==='stop'){
@@ -1278,7 +1380,7 @@ function cmd(c){
 Array.prototype.forEach.call(document.querySelectorAll('.btn'),function(b){b.onclick=function(){cmd(b.dataset.c)}});
 
 /* ---------- дамп данных (V13.2): скачать/загрузить все настройки и историю ---------- */
-var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1};
+var GLOBAL_KEYS={h_count:1,h_head:1,hist_schema:1,last_starts:1,pending_starts:1,h_t0:1,h_dur:1,h_fb:1,h_fa:1,h_hrs:1,h_peak:1,h_src:1,h_end:1,h_miss:1};
 var ENT_DOM={};
 function entDom(k){if(!ENT_DOM._b){ENT_DOM._b=1;var w=function(r){for(var i=0;i<r.length;i++){var e=r[i];if(e.k&&e.t)ENT_DOM[e.k]=e.t==='num'||e.t==='time'?'number':e.t==='sw'?'switch':e.t==='sel'?'select':null;if(e.sw_k)ENT_DOM[e.sw_k]='switch';if(e.rows)w(e.rows)}};w(SETUP);var nk=Object.keys(NTL);for(var i=0;i<nk.length;i++)ENT_DOM['notify_'+nk[i]]='switch'}return ENT_DOM[k]}
 function sendRaw(sub,payload){
@@ -1384,7 +1486,7 @@ function histEditRender(obj,status){
   var cnt=parseInt(obj.h_count,10)||0,head=parseInt(obj.h_head,10)||0;
   var at=function(a,i){a=obj[a];return(a&&a.length>i)?a[i]:0};
   var recs=[];
-  for(var k=0;k<cnt;k++){var i=((head-1-k)%M+M)%M;recs.push({t0:at('h_t0',i),dur:Math.round((+at('h_dur',i)||0)/60),fb:+at('h_fb',i)||0,fa:+at('h_fa',i)||0,hrs:+at('h_hrs',i)||0,peak:+at('h_peak',i)||0,src:+at('h_src',i)||0,end:+at('h_end',i)||0})}
+  for(var k=0;k<cnt;k++){var i=((head-1-k)%M+M)%M;recs.push({miss:at('h_miss',i),seconds:at('h_dur',i),t0:at('h_t0',i),dur:Math.round((+at('h_dur',i)||0)/60),fb:at('h_fb',i)==null?null:+at('h_fb',i),fa:at('h_fa',i)==null?null:+at('h_fa',i),hrs:at('h_hrs',i)==null?null:+at('h_hrs',i),peak:at('h_peak',i)==null?null:+at('h_peak',i),src:+at('h_src',i)||0,end:+at('h_end',i)||0})}
   recs.sort(function(a,b){return (b.t0||0)-(a.t0||0)});   /* V16.2: сортировка от новой к старой сверху вниз — по метке времени, а не по позиции кольца (гарантирует порядок даже после ручного редактирования/восстановления дампа) */
   HIST_RECS=recs;
   histEditDraw(status,M);
@@ -1407,7 +1509,7 @@ function histEditRow(rec,idx){
   del.onclick=function(){histEditDelete(idx)};
   tags.appendChild(ed);tags.appendChild(del);
   a.appendChild(left);a.appendChild(tags);row.appendChild(a);
-  var fuel=(rec.fb||rec.fa)?(rec.fb+'→'+rec.fa+' %'):'—';
+  var fuel=(rec.fb==null?'—':rec.fb)+'→'+(rec.fa==null?'—':rec.fa)+' %';
   row.appendChild(el('div','dim','топливо '+fuel+' · пик '+(rec.peak||0)+' % · моточасы '+(+rec.hrs||0).toFixed(1)));
   return row;
 }
@@ -1454,7 +1556,7 @@ function histRecOk(){
   if(HIST_REC_IDX<0)return;
   var rec={};
   $('histRecFields').querySelectorAll('[data-f]').forEach(function(inp){rec[inp.dataset.f]=inp.value});
-  HIST_RECS[HIST_REC_IDX]={t0:dtlToEpoch(rec.t0),dur:parseFloat(rec.dur)||0,fb:parseFloat(rec.fb)||0,fa:parseFloat(rec.fa)||0,hrs:parseFloat(rec.hrs)||0,peak:parseFloat(rec.peak)||0,src:parseInt(rec.src,10)||0,end:parseInt(rec.end,10)||0};
+  HIST_RECS[HIST_REC_IDX]={miss:HIST_RECS[HIST_REC_IDX].miss,seconds:HIST_RECS[HIST_REC_IDX].seconds,t0:dtlToEpoch(rec.t0),dur:parseFloat(rec.dur)||0,fb:rec.fb===''?null:(parseFloat(rec.fb)||0),fa:rec.fa===''?null:(parseFloat(rec.fa)||0),hrs:rec.hrs===''?null:(parseFloat(rec.hrs)||0),peak:rec.peak===''?null:(parseFloat(rec.peak)||0),src:parseInt(rec.src,10)||0,end:parseInt(rec.end,10)||0};
   $('histRecEdit').classList.remove('show');
   HIST_REC_IDX=-1;
   histEditDraw($('histEditStatus'));
@@ -1468,7 +1570,7 @@ function histEditSave(){
   var keys=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss'];
   var A={};keys.forEach(function(k){A[k]=[]});
   for(var i=0;i<M;i++){var r=oldest[i];
-    A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?Math.round(r.dur*60):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_miss[i]=0;
+    A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?(Math.round(r.seconds/60)===r.dur?r.seconds:Math.round(r.dur*60)):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_miss[i]=r?(r.miss==null?255:r.miss):0;
   }
   var tasks=[{sub:'text/restore_global/command',payload:'h_count='+recs.length},{sub:'text/restore_global/command',payload:'h_head='+(recs.length%M)}];
   keys.forEach(function(k){var arr=A[k],i0=0;
@@ -1717,6 +1819,7 @@ $('pinIn').addEventListener('keydown',function(e){if(e.key==='Enter')pinCheck()}
 /* ---------- настройки платы и подключения ---------- */
 var SETUP=[
  {sec:'Параметры генератора',rows:[
+  {t:'sw',k:'smart_fuel',lb:'Умный фильтр уровня топлива',hint:'Расчёт в истории и статистике. Измерения остаются видны. Для оценки используются длительность и пик нагрузки. Защита не меняется.'},
   {t:'num',k:'fuel_tank_l',lb:'Объём бака, л',min:1,max:1000,step:1,hint:'Объём бака в литрах (по умолчанию 232). По нему считаются остаток в литрах и средний расход в л/ч.'},
   {t:'num',k:'fuel_sensor_error',lb:'Погрешность датчика топлива, %',min:0,max:20,step:1,hint:'Показания датчика уровня топлива могут расходиться на эту величину даже в покое, без пусков и заправок (по умолчанию 5 %). Расход считается только по записям, где уровень упал больше чем на эту величину; меньшие изменения трактуются как шум.'}]},
  {sec:'Настройки платы',rows:[
@@ -1757,7 +1860,7 @@ var SETUP=[
   ]},   /* V19.3.0: закрытие rows+объекта «AUTO по расписанию» (V19.3.1, п.1: перенесён в начало «Контроллера») */
    {t:'sw',k:'show_controller_state',lb:'Показывать состояние контроллера',hint:'V19.0.0 (п.1): строка «Состояние контроллера: …» под кнопками управления на главной странице (в блоке с «Порядком запуска и остановки»). Включена по умолчанию; выключение прячет строку с главной страницы — состояние контроллера остаётся в «Сервисе» (Статус) и на брокере (text_sensor/status).'},
    {t:'sw',k:'stop_after_engine_stop',lb:'Stop после остановки двигателя',hint:'Как бы двигатель ни заглох — Stop, автостоп в Auto, авария, — через 2 с плата жмёт катушку Stop: контроллер в Stop.'},
-   {t:'sw',k:'manual_on_start',lb:'Включать Manual при команде Start',hint:'Start из режима Stop контроллер не принимает: плата включит Manual сама и через 1,5 с отправит Start.'}]},
+   {t:'sw',k:'manual_on_start',lb:'Включать Manual при команде Start',hint:'Start из режима Stop контроллер не принимает: плата запросит Manual и отправит Start только после подтверждения режима и повторной проверки готовности.'}]},
   /* V19.3.0 (п.3): автоотключение по бездействию не срабатывает в окне Auto по расписанию. */
   /* V18.1: раздел «Управление Зажиганием» — защита АКБ от забытого зажигания. ignition_idle_min
      редактируется, только когда автоотключение включено (см. r.en в buildRows).
@@ -1765,8 +1868,8 @@ var SETUP=[
      idle off/min» object_id = ignition_idle_off/ignition_idle_min, а ключи ign_idle_* уводили
      команды и состояния в несуществующие топики — тумблер «не работал» (панель и страница платы). */
   {t:'sub',name:'Управление Зажиганием',rows:[
-   {t:'sw',k:'ignition_idle_off',lb:'Отключать зажигание по бездействию',hint:'Защита аккумулятора от забытого зажигания: если зажигание включено вручную, двигатель не запущен и от приложения или локальной страницы нет ни одной команды N минут (настройка ниже), плата сама выключает зажигание — с уведомлением и записью в журнале платы. Действие — любая команда: зажигание, Remote, подогрев, Start/Stop/Auto/Manual, «Опросить сейчас», смена настроек по MQTT — она сбрасывает отсчёт. Автоотключение не срабатывает: пока двигатель работает; во время паузы после остановки (её завершит штатный механизм); когда зажигание поднял сам опрос контроллера (опрос всегда сам его выключает); в «Сервисе» (вы рядом с платой). После перезапуска платы с восстановленным зажиганием («Запоминать состояние») отсчёт идёт от загрузки. При привязке Remote к зажиганию Remote снимается вместе с зажиганием, как при ручном выключении. По умолчанию выключено.'},
-   {t:'num',k:'ignition_idle_min',lb:'Минут бездействия до отключения (N)',min:1,max:240,step:1,en:function(){return g('switch/ignition_idle_off')==='ON'},enMsg:'Сначала включите «Отключать зажигание по бездействию».',hint:'Сколько минут после ручного включения зажигания (или после последней команды со стороны приложения) оно должно оставаться включённым, если двигатель так и не запустился. 1–240 минут, по умолчанию 30. Отсчёт сбрасывается каждой командой: включили зажигание и не трогали панель N минут — плата снимет его сама и пришлёт уведомление «Зажигание отключено по бездействию».'}]},
+   {t:'sw',k:'ignition_idle_off',lb:'Отключать зажигание по бездействию',hint:'Защита аккумулятора от забытого зажигания: если зажигание включено вручную, двигатель не запущен и N минут нет команд, смены режима, аварийных событий, подтверждённой смены состояния сети или отправки уведомлений (настройка ниже), плата сама выключает зажигание — с уведомлением и записью в журнале платы. Действие — любая команда: зажигание, Remote, подогрев, Start/Stop/Auto/Manual, «Опросить сейчас», смена настроек по MQTT — она сбрасывает отсчёт. Автоотключение не срабатывает: пока двигатель работает; во время паузы после остановки (её завершит штатный механизм); когда зажигание поднял сам опрос контроллера (опрос всегда сам его выключает); в «Сервисе» (вы рядом с платой). После перезапуска платы с восстановленным зажиганием («Запоминать состояние») отсчёт идёт от загрузки. При привязке Remote к зажиганию Remote снимается вместе с зажиганием, как при ручном выключении. По умолчанию выключено.'},
+   {t:'num',k:'ignition_idle_min',lb:'Минут бездействия до отключения (N)',min:1,max:240,step:1,en:function(){return g('switch/ignition_idle_off')==='ON'},enMsg:'Сначала включите «Отключать зажигание по бездействию».',hint:'Сколько минут после ручного включения зажигания (или после последней команды либо события контроллера) оно должно оставаться включённым, если двигатель так и не запустился. 1–240 минут, по умолчанию 30. Отсчёт сбрасывается каждой командой: включили зажигание и не трогали панель N минут — плата снимет его сама и пришлёт уведомление «Зажигание отключено по бездействию».'}]},
   /* V17.4: подраздел «Управление Remote». remote_hide_main зависит от remote_bind_ignition — строка
      редактируется, только когда привязка включена (см. r.en в buildRows). */
   {t:'sub',name:'Управление Remote',rows:[
@@ -2193,7 +2296,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.4.1').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
