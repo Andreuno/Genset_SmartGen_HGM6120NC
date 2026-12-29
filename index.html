@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5.8">
+<link rel="manifest" href="manifest.webmanifest?v=19.5.9">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -87,6 +87,8 @@ button,input{font-family:inherit;color:inherit}
    скрывает оверлей (команда продолжается), курсор pointer подсказывает, что фон кликабельный. */
 #busyOv{position:fixed;inset:0;background:rgba(5,8,10,.62);display:none;align-items:center;justify-content:center;z-index:9;cursor:pointer}
 #busyOv.show{display:flex}
+button[aria-busy="true"]::after{content:" …";color:#ffb020}
+.sin:disabled,.tog[aria-busy="true"]{opacity:.68}
 #busyOv .card{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 24px 16px;background:#1d2327;border:1px solid #3a444b;border-radius:14px;max-width:340px;text-align:center}
 .spin{width:44px;height:44px;border:4px solid #3a444b;border-top-color:#8ff0be;border-radius:50%;animation:spin .9s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -340,7 +342,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5.8</div>
+<div class="uiVer">Версия интерфейса — 19.5.9</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -569,17 +571,22 @@ function mqttConnect(){
     var vh=cat([new Uint8Array([0,4,77,81,84,84,4,flags,0,30])]);
     mqttSend(pkt(0x10,cat([vh].concat(pl))));
   };
-  ws.onmessage=function(ev){C.lastRx=Date.now();feed(new Uint8Array(ev.data))};
+  ws.onmessage=function(ev){if(C.ws!==ws)return;C.lastRx=Date.now();feed(new Uint8Array(ev.data))};
   ws.onclose=function(){
     if(C.ws!==ws)return;
-    var was=C.open;C.open=false;clearInterval(C.ping);C.ping=null;C.ws=null;
+    var was=C.open;C.open=false;failPending();clearInterval(C.ping);C.ping=null;C.ws=null;
     if(C.stop)return;
     C.onState('err',was?'связь с брокером потеряна':'нет соединения с брокером');
     C.retry=setTimeout(mqttConnect,C.delay);C.delay=Math.min(C.delay*2,30000);
   };
   ws.onerror=function(){};
 }
+function failPending(){
+  let pending=C.pending; C.pending={}; clearInterval(C.retryT);C.retryT=null;
+  for(let p of Object.values(pending||{}))if(p.cb_fail)p.cb_fail(Error('соединение прервано, проверьте состояние'))
+}
 function mqttClose(silent){
+  failPending();
   clearTimeout(C.retry);clearInterval(C.ping);C.ping=null;clearInterval(C.retryT);C.retryT=null;C.pending={};   /* V15.9 (п.12): чистим retry-таймер и pending */
   if(C.ws){var w=C.ws;C.ws=null;C.open=false;try{w.close()}catch(e){}}
   if(!silent)C.stop=true;
@@ -618,18 +625,16 @@ function handle(first,body){
         if(Date.now()-C.lastRx>50000){try{C.ws.close()}catch(e){}return}
         mqttSend(new Uint8Array([0xC0,0]));
       },15000);
-      /* V15.9 (п.12): отдельный таймер для ретраев QoS-1 пакетов. PUBACK не пришёл за 5 с — повторяем
-         (до 3 раз), потом cb_fail. Брокер мог потерять пакет, или соединение моргнуло. */
+      // No application-level replay on a live MQTT session.
       C.retryT=setInterval(function(){
-        var now=Date.now();
-        for(var pidk in C.pending){
-          var p=C.pending[pidk];
-          if(now-p.ts<5000)continue;
-          if(p.retry>=3){delete C.pending[pidk];if(p.cb_fail)p.cb_fail(new Error('нет подтверждения PUBACK за 3 попытки'));continue}
-          p.retry++;p.ts=now;
-          mqttSend(pkt(0x32,cat([str(p.topic),new Uint8Array([pidk>>8,pidk&255]),enc.encode(p.payload)])));   /* V15.9: topic перед pid */
+        for(let pid in C.pending){
+          let p=C.pending[pid];
+          if(Date.now()-p.ts>=10000){
+            delete C.pending[pid];
+            if(p.cb_fail)p.cb_fail(Error('нет PUBACK, результат неизвестен'))
+          }
         }
-      },2000);
+      },500);
       C.onState('ok','');
     }else{
       C.stop=true;
@@ -640,7 +645,7 @@ function handle(first,body){
     var qos=(first>>1)&3,tl=(body[0]<<8)|body[1],o=2+tl;
     var topic=dec.decode(body.subarray(2,o));
     if(qos>0){var id=[body[o],body[o+1]];o+=2;if(qos===1)mqttSend(new Uint8Array([0x40,2,id[0],id[1]]))}
-    C.onMsg(topic,dec.decode(body.subarray(o)));
+    C.onMsg(topic,dec.decode(body.subarray(o)),!!(first&1));
   }else if(type===4){
     /* V15.9 (п.12): PUBACK — брокер подтвердил получение QoS-1 пакета. packet_id в body[0..1].
        Вызываем cb_ok, удаляем из pending. Это значит «брокер получил», но НЕ «плата выполнила» —
@@ -651,17 +656,17 @@ function handle(first,body){
   }
 }
 /* V15.9 (п.12): публикация с QoS 1 (PUBACK). first=0x32 (PUBLISH, QoS1, no retain).
-   cb_ok — брокер подтвердил (PUBACK пришёл). cb_fail — нет подтверждения за 3 ретрая (~15 с).
+   cb_ok — брокер подтвердил (PUBACK пришёл). cb_fail — нет подтверждения за 10 с или оборвалось соединение.
    Возвращает pid, чтобы sendTracked мог связать подтверждение состояния с этой публикацией. */
 function mqttPublishQos1(topic,payload,cb_ok,cb_fail){
-  if(!C.open){if(cb_fail)cb_fail(new Error('нет соединения с брокером'));return 0}
+  if(!C.open||!C.ws||C.ws.readyState!==1){if(cb_fail)cb_fail(new Error('нет соединения с брокером'));return 0}
   var pid=C.pid;C.pid=C.pid%65535+1;
   /* V15.9 (п.12): MQTT PUBLISH QoS 1: fixed=0x32, body = topic_len(2)+topic+packet_id(2)+payload.
      Порядок важен: topic ПЕРЕД packet_id (спецификация MQTT 3.1.1). Раньше packet_id шёл первым —
      брокер парсил topic_len из packet_id, получал мусор. */
   var msg=pkt(0x32,cat([str(topic),new Uint8Array([pid>>8,pid&255]),enc.encode(payload)]));
-  C.pending[pid]={topic:topic,payload:payload,ts:Date.now(),retry:0,cb_ok:cb_ok,cb_fail:cb_fail};
-  mqttSend(msg);
+  C.pending[pid]={ts:Date.now(),cb_ok:cb_ok,cb_fail:cb_fail};
+  try{C.ws.send(msg)}catch(e){delete C.pending[pid];if(cb_fail)cb_fail(e);return 0}
   return pid;
 }
 function mqttPublish(topic,payload){
@@ -672,22 +677,22 @@ function mqttPublish(topic,payload){
 /* V15.9 (п.12): подтверждение по изменению состояния. sendTracked — только NET (использует cfg.prefix
    и mqttPublishQos1). TRACKED и checkTracked — общие для NET/LOCAL (noteFeed вызывает checkTracked
    в обоих режимах), они вынесены после закрывающей директивы ниже. */
-/* V18.2: 8-й аргумент busyTxt — подпись оверлея «команда выполняется». После постановки записи в
-   TRACKED сразу проверяем watchKey: если состояние уже совпало (устаревшее/retained значение) —
-   оверлей и «выполнено» закрываются мгновенно, а не по таймауту. */
+/* Only live state events may acknowledge a command. */
 function sendTracked(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt){
   blogPush('['+UUID+'] команда: '+sub+' = '+payload+' (жду подтверждения '+watchKey+'='+wantValue+')');   /* V15.9 (п.15) */
+  if(sub==='button/cmd_stop/command')cancelPendingStart();
   var fullTopic=cfg.prefix+'/'+sub;
   var tmo=timeoutS||15;
   var rec={key:watchKey,want:wantValue,doneMsg:doneMsg,ts:Date.now(),tmo:tmo*1000,done:false};
-  TRACKED.push(rec);
-  if(busyTxt){busyShow(busyTxt,'',rec);checkTracked(watchKey)}
+  TRACKED.push(rec);schedule();
+  if(busyTxt)busyShow(busyTxt,'',rec);
   mqttPublishQos1(fullTopic,payload,
     function(){ /* PUBACK — брокер получил, ждём выполнения платой */
-      toast(okMsg);
+      if(!rec.done&&okMsg)toast(okMsg);
     },
-    function(e){ /* нет PUBACK — брокер не получил */
-      toast('Команда не отправлена: '+(e&&e.message?e.message:'нет связи с брокером'));
+    function(e){
+      if(rec.done)return;
+      toast('Нет подтверждения доставки: '+(e&&e.message?e.message:'нет связи с брокером'));
       rec.done=true;
       if(BUSY.rec===rec)busyHide();
     }
@@ -698,7 +703,24 @@ var DBG={mMsgs:0};
 /* V15.9 (п.12): TRACKED и checkTracked — общие для NET и LOCAL. noteFeed вызывает checkTracked
    при каждом обновлении V; если ждём подтверждения команды по этому ключу и значение совпало —
    показываем toast «выполнено». В LOCAL sendTrackedLocal добавляет записи в TRACKED, в NET — sendTracked. */
-var TRACKED=[];
+var TRACKED=[],lastConfirm='',linkEpoch=0;
+function loseLink(){
+  ++linkEpoch;
+  let active=TRACKED.some(r=>!r.done)||!!(BUSY&&BUSY.watch);
+  TRACKED.forEach(r=>r.done=true);TRACKED.length=0;
+  if(active){if(!BUSY.restart)busyHide();toast('Связь прервана. Результат неизвестен, проверьте состояние платы.')}
+  if(BUSY&&BUSY.restart)BUSY.restart.down=true;
+  if(typeof waiters!=='undefined')for(let notify of [...waiters])notify()
+}
+function cancelPendingStart(){
+  for(let r of TRACKED)if(r.key==='binary_sensor/running'&&r.want==='ON')r.done=true
+}
+function liveConfirmation(key){
+  checkTracked(key);
+  if(BUSY&&BUSY.watch)BUSY.watch(key);
+  if(typeof waiters!=='undefined')for(let notify of [...waiters])notify();
+}
+
 /* V18.2: POLL_DONE — терминальные значения text_sensor/poll_status, на которых закрывается оверлей
    «Опросить сейчас»: опрос завершён (обе формы — с оставленным зажиганием тоже), прерван, пропущен,
    контроллер не ответил. Незавершённые строки: «опрос: включаю зажигание», «опрос: читаю данные
@@ -713,7 +735,8 @@ function checkTracked(key){
     }
     /* V18.2: обычная запись ждёт точного значения r.want; запись опроса (r.poll) — любое
        терминальное значение poll_status (POLL_DONE). */
-    if(r.key===key&&((!r.poll&&V[key]===r.want)||(r.poll&&POLL_DONE.test(String(V[key]||''))))){
+    if((!r.poll&&r.key===key&&V[key]===r.want)||(r.poll&&/^(text_sensor|sensor)\/poll_status$/.test(key)&&POLL_DONE.test(String(V[key]||'')))){
+      lastConfirm=key+' · '+Math.max(0,Date.now()-r.ts)+' мс';
       r.done=true;
       if(r.poll){if(BUSY.rec===r)busyHide();toast('Опрос: '+V[key])}   /* V18.2: двойное «Опросить сейчас» — закрыть оверлей только своей записи */
       else if(r.doneMsg)toast(r.doneMsg);
@@ -729,7 +752,7 @@ function checkTracked(key){
    плата опубликовала состояние — toast «включено/выключено»; нет за 15 с — «Команда могла не
    дойти…». На NET отправка стала QoS 1 (PUBACK). busyTxt нет: тумблер настроек подтверждается
    за секунды, оверлей только мигал бы. */
-function sendSw(k,want,okMsg){sendTracked('switch/'+k+'/command',want,okMsg,'switch/'+k,want,okMsg,15)}
+function sendSw(k,want,okMsg){if(TRACKED.some(t=>!t.done&&t.key==='switch/'+k&&t.want===want))return toast('Ждём ответа платы');sendTracked('switch/'+k+'/command',want,null,'switch/'+k,want,okMsg,15)}
 
 
 /* ---------- состояние ---------- */
@@ -751,11 +774,11 @@ function fmtAge(s){                              /* V16.3: возраст дан
   var h=Math.floor(s/3600),m=Math.floor((s%3600)/60);
   return h+' ч '+m+' мин назад';
 }
-function noteFeed(key){
+function noteFeed(key,retained){
   otaFeed(key);
   /* V15.9 (п.12): проверяем TRACKED-команды — если ждём подтверждения по этому ключу и значение
      совпало с ожидаемым — показываем toast «выполнено». */
-  checkTracked(key);
+  if(!retained)liveConfirmation(key);
   /* V18.2: живая подпись под спиннером оверлея. Фаза опроса — poll_status; у остальных команд
      (Start/Stop/зажигание/режимы) — статус контроллера (прогрев, охлаждение и т.п.).
      Во время ожидания рестарта подпись не трогаем (там BUSY.iv, своего текста нет). */
@@ -815,20 +838,20 @@ function T(s){var e=document.createElement('div');e.textContent=s;return e.first
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
 function fwId(){return (gTxt('firmware_release')||'')+'|'+(gTxt('firmware_version')||'')}
 function transport(){return C.open?'net':null}
-C.onMsg=function(topic,payload){
+C.onMsg=function(topic,payload,retained){
   DBG.mMsgs++;
   var p=cfg.prefix+'/';
   if(topic.indexOf(p)!==0)return;
   var rest=topic.slice(p.length),seg=rest.split('/');
-  if(rest==='status')V.status=payload;
-  else if(seg.length===3&&seg[2]==='state'){V[seg[0]+'/'+seg[1]]=payload;noteFeed(seg[0]+'/'+seg[1])}
+  if(rest==='status'){if(payload!=='online'&&V.status==='online')loseLink();V.status=payload}
+  else if(seg.length===3&&seg[2]==='state'){V[seg[0]+'/'+seg[1]]=payload;noteFeed(seg[0]+'/'+seg[1],retained)}
   else return;
   /* V14.0: ctlFresh теперь поднимается внутри noteFeed (для обеих сторон NET/LOCAL) при условии boardAlive().
      На NET retained status от прошлого сеанса boardAlive()=false (heartbeat ещё не пришёл) -> ctlFresh не
      поднимется. На LOCAL boardAlive()=L.up, свежий status_text сразу поднимает ctlFresh. */
   schedule();
 };
-C.onState=function(s,t){conn={s:s,t:t};if(s!=='ok')V={};schedule()};
+C.onState=function(s,t){if(s!=='ok'&&conn.s==='ok')loseLink();conn={s:s,t:t};if(s!=='ok')V={};schedule()};
 function startNet(){V={};conn={s:'wait',t:'подключение к брокеру…'};lastHbMs=0;mqttConnect();render()}
 
 /* ---------- отрисовка ---------- */
@@ -1109,7 +1132,7 @@ function render(){
   wt('text_sensor/poll_status',function(v){return /^следующий опрос через/.test(v)?null:'Опрос: '+v});
   if(mode){if(BLOG.prev['#m']!==undefined&&BLOG.prev['#m']!==mode)blogPush('Режим: '+mode);BLOG.prev['#m']=mode}
   if(live&&mtxt&&mtxt!=='—'){if(BLOG.prev['#ms']!==undefined&&BLOG.prev['#ms']!==mtxt)blogPush('Городская сеть: '+mtxt.toLowerCase());BLOG.prev['#ms']=mtxt}
-  renderSettings();
+  if($('cfg').classList.contains('show'))renderSettings();
   renderHist();
 }
 // V19.5.2. Replay persisted samples chronologically. No output goes to a controller.
@@ -1276,22 +1299,23 @@ function ask(title,text,yes){$('shT').textContent=title;$('shP').textContent=tex
    результат придёт toast'ом и обновлением состояния. BUSY.rec — какая TRACKED-запись владеет
    оверлеем (её подтверждение или таймаут закрывают окно); BUSY.iv — таймер ожидания (рестарт). */
 var BUSY={rec:null,iv:null,tmo:null};
-function busyShow(txt,sub,rec){BUSY.rec=rec||null;BUSY.iv=null;$('busyTxt').textContent=txt;$('busySub').textContent=sub||'';$('busyOv').classList.add('show')}
+function busyShow(txt,sub,rec){busyHide();BUSY.rec=rec||null;BUSY.iv=null;$('busyTxt').textContent=txt;$('busySub').textContent=sub||'';$('busyOv').classList.add('show')}
 function busySub(s){if($('busyOv').classList.contains('show')&&!BUSY.iv)$('busySub').textContent=s||''}
-function busyHide(){if(BUSY.iv){clearInterval(BUSY.iv);BUSY.iv=null}if(BUSY.tmo){clearTimeout(BUSY.tmo);BUSY.tmo=null}BUSY.rec=null;$('busyOv').classList.remove('show')}
-/* V18.5 (п.3): оверлей ожидания с произвольным условием закрытия — для команд, чьё подтверждение не
-   сводится к одному switch-флипу: «Обновить время платы и контроллера» (ждём обновления строк
-   времени) и «Включение зажигания» (ждём ПЕРВОГО ответа контроллера: last_data_age < 15 с —
-   sensor/last_data_age публикуется каждые 5 с, на ответе контроллера падает до 0-5). fn() true —
-   оверлей закрывается с doneMsg; timeoutS — с tmoMsg. */
+function busyHide(){BUSY.watch=null;BUSY.restart=null;if(BUSY.iv){clearInterval(BUSY.iv);BUSY.iv=null}if(BUSY.tmo){clearTimeout(BUSY.tmo);BUSY.tmo=null}BUSY.rec=null;$('busyOv').classList.remove('show')}
+/* Match a new event for the active operation. */
 function busyWatch(fn,busyTxt,tmoMsg,timeoutS,doneMsg){
   busyShow(busyTxt,'');
-  BUSY.iv=setInterval(function(){if(fn()){busyHide();if(doneMsg)toast(doneMsg)}},1000);
-  BUSY.tmo=setTimeout(function(){if($('busyOv').classList.contains('show')){busyHide();toast(tmoMsg)}},timeoutS*1000);
+  const watch=BUSY.watch=function(key){
+    let result=fn(key);
+    if(!result)return;
+    busyHide();toast(typeof result==='string'?result:doneMsg)
+  };
+  BUSY.tmo=setTimeout(()=>{if(BUSY.watch===watch){busyHide();toast(tmoMsg)}},timeoutS*1000);
+  return watch
 }
-/* V18.5: контроллер ответил? sensor/last_data_age («Last data age») — секунд с последнего ответа
-   контроллера по Modbus; публикуется платой каждые 5 с, после ответа значение маленькое. */
-function ctlAnswered(){var v=parseFloat(g('sensor/last_data_age'));return !isNaN(v)&&v<15}
+function watchedSend(sub,payload,watch){
+  sendRaw(sub,payload).catch(e=>{if(BUSY.watch===watch){busyHide();toast('Нет подтверждения: '+e.message)}})
+}
 $('busyOv').onclick=busyHide;
 /* V18.2: «Опросить сейчас» с оверлеем. Оверлей живёт до терминального значения poll_status
    (POLL_DONE: завершён / прерван / пропуск / контроллер не ответил) или до таймаута:
@@ -1301,24 +1325,34 @@ $('busyOv').onclick=busyHide;
 function pollNow(){
   var dur=Number(num('number/poll_duration'));if(!(dur>0))dur=90;if(dur>600)dur=600;   /* V18.3: object_id «Poll duration» = poll_duration (slug имени), а не yaml-id poll_duration_s — раньше таймаут считался по дефолту 90 с */
   var tot=60+dur+20;
+  if(TRACKED.some(r=>r.poll&&!r.done))return toast('Опрос уже запрошен');
   var rec={key:'text_sensor/poll_status',poll:true,ts:Date.now(),tmo:tot*1000,done:false,
            tmoMsg:'Статус опроса не обновлялся '+tot+' с: возможно, опрос ещё идёт или плата не на связи. Смотрите «Состояние опроса» в настройках.'};
-  TRACKED.push(rec);
+  TRACKED.push(rec);schedule();
   busyShow('Опрос контроллера…',gTxt('poll_status')||'запускаю',rec);
-  sendRaw('button/poll_now/command','PRESS').then(function(){toast('Опрос запущен: данные контроллера появятся через несколько секунд')},
-    function(e){toast('Команда не отправлена: '+(e&&e.message?e.message:'нет связи'));rec.done=true;busyHide()});
+  sendRaw('button/poll_now/command','PRESS').then(function(){if(!rec.done)toast('Опрос запущен: данные контроллера появятся через несколько секунд')},
+    function(e){if(!rec.done){toast('Нет подтверждения опроса: '+e.message);rec.done=true;if(BUSY.rec===rec)busyHide()}});
 }
 
-/* единая отправка команды */
+/* Writes go through the same bounded transport as dump and history. */
 function send(sub,payload,okMsg){
-  /* V15.9 (п.15): логируем команду с UUID — пользователь видит в журнале, кто и что нажал. */
-  blogPush('['+UUID+'] команда: '+sub+' = '+payload);
-  toast(mqttPublish(cfg.prefix+'/'+sub,payload)?okMsg:(transport()?'Команда не отправлена':'Нет связи с брокером: команда не отправлена'));
+  if(sub.startsWith('switch/'))return sendSw(sub.split('/')[1],payload,okMsg);
+  return sendRaw(sub,payload).then(()=>{if(okMsg)toast(okMsg)},e=>toast('Нет подтверждения: '+e.message))
 }
-/* V15.9 (п.12): sendTracked для NET — публикует с QoS 1 и ждёт подтверждения по состоянию.
-   Для критических команд (ignition, start, stop) — toast «выполнено» только когда плата подтвердила. */
-function sendTrackedNet(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt){
-  sendTracked(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt);
+function valueMatches(key,value){
+  return key.startsWith('number/')?num(key)===Number(value):g(key)===String(value)
+}
+async function setValue(key,value,control,msg){
+  if(control.disabled)return;
+  control.disabled=true;
+  try{
+    if(!valueMatches(key,value)){
+      await sendRaw(key+'/command',String(value));
+      await until56(()=>valueMatches(key,value))
+    }
+    control.dataset.dirty='';toast(msg)
+  }catch(e){toast('Не подтверждено: '+e.message)}
+  finally{control.disabled=false;schedule()}
 }
 function activeDays(){
   let names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],out=[];
@@ -1345,9 +1379,21 @@ function scheduleToggle(){
 }
 $('asToggle').onclick=scheduleToggle;
 const sleep56=ms=>new Promise(r=>setTimeout(r,ms));
-async function until56(check){
-  for(let n=0;n<100;n++){if(check())return;await sleep56(100)}
-  throw Error('Нет подтверждения платы')
+var waiters=new Set();
+function until56(check){
+  const epoch=linkEpoch;
+  return new Promise((resolve,reject)=>{
+    let t,deadline=Date.now()+10000;
+    function done(e){clearInterval(t);waiters.delete(probe);e?reject(e):resolve()}
+    function probe(){
+      try{
+        if(epoch!==linkEpoch)return done(Error('Связь прервана'));
+        if(check())return done();
+        if(Date.now()>=deadline)done(Error('Нет подтверждения платы'))
+      }catch(e){done(e)}
+    }
+    waiters.add(probe);t=setInterval(probe,150);probe()
+  })
 }
 function rates56(){
   let a=(gTxt('rate_config')||'').split(',').map(Number);
@@ -1383,13 +1429,12 @@ $('tIgn').onclick=function(){
     });
   }else{
     ask('Включить зажигание?','Реле 2 замкнёт цепь зажигания, контроллер включится.',function(){
-      /* V18.5 (п.3): включение зажигания — оверлей до ПЕРВОГО ответа контроллера (ctlAnswered():
-         плата подняла реле, контроллер включился и ответил на wake-опрос, ≤45 с). Раньше оверлей
-         закрывался флипом switch/ignition — он происходит мгновенно, а контроллер отвечал только
-         через 7-10 с. Плата параллельно делает внеочередные циклы Modbus (ctl_wake), поэтому ответ
-         приходит за ~3-5 с. */
-      send('switch/ignition/command','ON','Команда отправлена: зажигание включить');
-      busyWatch(function(){return g('switch/ignition')==='ON'&&ctlAnswered()},'Включаем зажигание…','Контроллер не ответил за 45 с: реле включено, проверьте питание контроллера и шину RS485 («Диагностика платы»)',45,'Зажигание включено: контроллер отвечает');
+      let fresh=false;
+      let watch=busyWatch(key=>{
+        if(key==='sensor/last_data_age')fresh=Number.isFinite(num(key))&&num(key)===0;
+        return fresh&&g('switch/ignition')==='ON'
+      },'Включаем зажигание…','Нет свежего ответа за 45 с. Проверьте зажигание и RS485.',45,'Зажигание включено: контроллер отвечает');
+      watchedSend('switch/ignition/command','ON',watch);
     });
   }
 };
@@ -1441,6 +1486,7 @@ function cmd(c){
     return;
   }
   if(c==='start'){
+    if(TRACKED.some(r=>!r.done&&r.key==='binary_sensor/running'&&r.want==='ON'))return toast('Запуск уже запрошен');
     if(running){toast('Двигатель уже работает.');return}
     var fromStop=g('binary_sensor/mode_stop')==='ON'&&g('switch/manual_on_start')==='ON';
     if(g('binary_sensor/mode_auto')==='ON'||(g('binary_sensor/mode_stop')==='ON'&&g('binary_sensor/mode_manual')==='ON')||(!fromStop&&g('binary_sensor/mode_manual')!=='ON')){toast('Для Start нужен Manual или переход из Stop по настройке.');return}
@@ -1605,14 +1651,18 @@ function encodeRing(data){
 async function commitRing(current,data){
   if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Проверьте версию прошивки и лимит истории');
   validBackup(data,true);
-  let token=current.snapshot,s=encodeRing(data);
+  let token=current.snapshot,s=encodeRing(data),acknowledged=current.fw==='19.5.9';
   async function sendPart(payload){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
-    await sendRaw('text/restore_global/command',payload);await sleep56(85)
+    let key=payload.slice(0,payload[0]==='R'?11:9)+'|';
+    await sendRaw('text/restore_global/command',payload);
+    if(!acknowledged){await sleep56(85);return}
+    await until56(()=>String(gTxt('history_ack')||'').startsWith(key));
+    if(gTxt('history_ack')!==key+'ok')throw Error('Плата отклонила запись истории. Перечитайте данные')
   }
   for(let i=0;i<30;i+=3)await sendPart('R'+token+String(i).padStart(2,'0')+s.slice(i*64,(i+3)*64));
   await sendPart('C'+token+[data.h_count,data.h_head,data.last_starts,data.pending_starts].join(','));
-  await sleep56(450);
+  if(!acknowledged)await sleep56(450);
   let result=await snapshot();
   if(!sameRing(result,data))throw Error('Нет подтверждения записи. Проверьте паузу, связь и перечитайте историю.');
   return result
@@ -1624,7 +1674,7 @@ async function dumpRestore(data,restorePin){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
     validBackup(data,false);
     let before=await snapshot();
-    if(!before.rates)throw Error('Нужна прошивка 19.5.8');
+    if(!before.rates)throw Error('Нужна прошивка 19.5.9');
     let keys=Object.keys(RESTORE_TYPES).filter(k=>k in data&&k!=='auto_schedule');
     let scheduleChanged=keys.some(k=>k.startsWith('auto_schedule_')&&!equal52(before[k],data[k]));
     let enable=data.auto_schedule??before.auto_schedule;
@@ -1637,7 +1687,9 @@ async function dumpRestore(data,restorePin){
         await until56(()=>g('switch/auto_schedule')===(v?'ON':'OFF'));return
       }
       let dom=RESTORE_TYPES[k][0];
-      await sendRaw(dom+'/'+k+'/command',dom==='switch'?(v?'ON':'OFF'):String(v));await sleep56(100)
+      let value=dom==='switch'?(v?'ON':'OFF'):String(v);
+      await sendRaw(dom+'/'+k+'/command',value);
+      await until56(()=>valueMatches(dom+'/'+k,value))
     }
     if(before.auto_schedule&&(scheduleChanged||!enable)){
       await setting('auto_schedule',false);
@@ -1708,7 +1760,7 @@ async function prepareRepair(){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Нужны связь и остановленный двигатель');
     msg('Получение данных платы…');
     var o=await snapshot();
-    if(!o.snapshot||!o.rates)throw Error('Нужна прошивка 19.5.8');
+    if(!o.snapshot||!o.rates)throw Error('Нужна прошивка 19.5.9');
     var plan=repairPlan(o);
     if(!plan.rows){msg('Нет пропусков, которые можно обоснованно заполнить. Записей не изменено.');return}
     var file=downloadBackup(o);
@@ -1759,7 +1811,7 @@ async function openHistEditor(){
   status.textContent='Чтение истории…';$('histEditRows').textContent='';editBase=null;HIST_RECS=[];
   try{
     let obj=await snapshot();if(editEpoch!==epoch)return;
-    if(!obj.rates||!obj.snapshot)throw Error('Нужна прошивка 19.5.8');
+    if(!obj.rates||!obj.snapshot)throw Error('Нужна прошивка 19.5.9');
     validBackup(obj,true);histEditRender(obj,status);editBase=obj;editLock(false)
   }catch(e){if(epoch===editEpoch)status.textContent=e.message}
 }
@@ -1975,14 +2027,17 @@ $('boardLogClr').onclick=()=>ask('Очистить журнал на плате?
 $('boardRestartBtn').onclick=function(){
   if(!ready()){toast('Нет связи');return}
   ask('Перезагрузить плату?','Связь прервётся на ~30 с. Убедитесь, что двигатель остановлен — при рестарте реле зажигания и Remote сбросятся.',function(){
-    sendRaw('button/restart_board/command','PRESS');
-    toast('Команда рестарта отправлена');
-    busyShow('Плата перезагружается…','связь восстановится автоматически');
-    var t0=Date.now();
+    let previous=num('sensor/uptime');
+    busyShow('Плата перезагружается…','ждём перезапуска и восстановления связи');
+    let op=BUSY.restart={down:false};
+    let t0=Date.now();
     BUSY.iv=setInterval(function(){
-      if(boardOnline()&&boardAlive()){busyHide();toast('Плата загрузилась')}
-      else if(Date.now()-t0>90000){busyHide();toast('Плата не вернулась за 90 с. Проверьте питание платы и подключение к сети, обновите страницу.')}
-    },3000);
+      let up=num('sensor/uptime');
+      if(boardOnline()&&boardAlive()&&((previous!==null&&up!==null&&up<previous)||(op.down&&up!==null&&up<=(Date.now()-t0)/1000+5))){
+        busyHide();toast('Плата загрузилась')
+      }else if(Date.now()-t0>90000){busyHide();toast('Перезапуск не подтверждён за 90 с. Проверьте соединение.')}
+    },500);
+    sendRaw('button/restart_board/command','PRESS').catch(()=>{if(BUSY.restart===op)$('busySub').textContent='Нет подтверждения доставки, проверяем перезапуск…'});
   });
 };
 
@@ -2322,7 +2377,7 @@ function buildRows(rows,det){
         var v=parseFloat(inp.value);
         if(!isFinite(v)||v<r.min||v>r.max){toast('Допустимо от '+r.min+' до '+r.max);return}
         if(!ready())return;
-        inp.dataset.dirty='';send('number/'+r.k+'/command',String(v),'«'+r.lb+'»: '+v);inp.blur();
+        setValue('number/'+r.k,v,inp,'«'+r.lb+'»: '+v);inp.blur();
       }
       inp.oninput=function(){inp.dataset.dirty='1'};
       inp.onkeydown=function(e){if(e.key==='Enter')apply()};
@@ -2337,7 +2392,7 @@ function buildRows(rows,det){
         if(!inp.value){toast('Выберите время');return}
         var a=inp.value.split(':'),v=(+a[0])*60+(+a[1]);
         if(!ready())return;
-        inp.dataset.dirty='';send('number/'+r.k+'/command',String(v),'«'+r.lb+'»: '+inp.value);inp.blur();
+        setValue('number/'+r.k,v,inp,'«'+r.lb+'»: '+inp.value);inp.blur();
       }
       inp.oninput=function(){inp.dataset.dirty='1'};
       ok.onclick=applyT;w.appendChild(inp);w.appendChild(ok);row.appendChild(w);setTm.push({k:r.k,inp:inp});
@@ -2369,13 +2424,22 @@ function buildRows(rows,det){
         var chk=function(v,n){if((v[0]===null)!==(v[1]===null)){toast('Интервал '+n+' задан не полностью: заполните «Вкл» и «Откл» или очистите оба поля');return false}
           if(v[0]!==null&&v[0]===v[1]){toast('Интервал '+n+': «Вкл» и «Откл» не должны совпадать — интервал будет выключен');return false}return true};
         if(!chk(v1,1)||!chk(v2,2))return;
-        var put=function(sub,payload){sendRaw(sub,payload).catch(function(e){toast('Команда не отправлена: '+(e&&e.message?e.message:'нет связи'))})};
-        if(v1[0]!==null){put('number/'+r.k+'_on1/command',String(v1[0]));put('number/'+r.k+'_off1/command',String(v1[1]))}
-        put('switch/'+r.k+'_i1/command',v1[0]!==null?'ON':'OFF');
-        if(v2[0]!==null){put('number/'+r.k+'_on2/command',String(v2[0]));put('number/'+r.k+'_off2/command',String(v2[1]))}
-        put('switch/'+r.k+'_i2/command',v2[0]!==null?'ON':'OFF');
-        toast('Расписание «'+r.dn+'» записано'+((v1[0]===null&&v2[0]===null)?': оба интервала выключены':''));
-        Object.keys(ins).forEach(function(q){delete ins[q].dataset.dirty});
+        if(bb.dataset.saving)return toast('Дождитесь подтверждения расписания');
+        let fields=Object.values(ins),draft=fields.map(i=>i.value),jobs=[];
+        [v1,v2].forEach((v,i)=>{
+          if(v[0]!==null)jobs.push(['number/'+r.k+'_on'+(i+1),v[0]],['number/'+r.k+'_off'+(i+1),v[1]]);
+          jobs.push(['switch/'+r.k+'_i'+(i+1),v[0]!==null?'ON':'OFF'])
+        });
+        bb.dataset.saving='1';bb.setAttribute('aria-busy','true');
+        (async()=>{
+          try{
+            for(let [key,val] of jobs)await sendRaw(key+'/command',String(val));
+            await until56(()=>jobs.every(([k,v])=>valueMatches(k,v)));
+            fields.forEach((f,i)=>{if(f.value===draft[i])delete f.dataset.dirty});
+            toast('Расписание «'+r.dn+'» подтверждено')
+          }catch(e){toast('Расписание могло записаться частично. '+e.message)}
+          finally{delete bb.dataset.saving;bb.removeAttribute('aria-busy');schedule()}
+        })()
       };
       row.appendChild(bb);setSch.push({k:r.k,ins:ins,ln:lns});
     }else if(r.t==='sel'){
@@ -2384,7 +2448,7 @@ function buildRows(rows,det){
          за край страницы на телефоне. width:100% — выбранный пункт всегда виден целиком. */
       var sel=el('select','sin');sel.style.cssText='width:100%;height:44px;margin:2px 0 0;padding:0 8px;color:#e8edf0;background:#1d2327';
       (r.opts||[]).forEach(function(o){var opt=el('option');opt.value=o[0];opt.textContent=o[1];opt.style.color='#e8edf0';opt.style.background='#1d2327';sel.appendChild(opt)});
-      sel.onchange=function(){if(!ready())return;send('select/'+r.k+'/command',sel.value,'«'+r.lb+'»: '+sel.options[sel.selectedIndex].textContent)};
+      sel.onchange=function(){if(!ready())return;setValue('select/'+r.k,sel.value,sel,'«'+r.lb+'»: '+sel.options[sel.selectedIndex].textContent)};
       row.style.cssText='display:block;padding-top:4px';row.appendChild(sel);setSel.push({k:r.k,e:sel});
     }else if(r.t==='txt'){
       var tx=el('div','unit','—');tx.style.cssText='text-align:right;max-width:60%;word-break:break-word';row.appendChild(tx);setTxt.push({k:r.k,e:tx});
@@ -2401,18 +2465,21 @@ function buildRows(rows,det){
       var bb=el('button','sbtn ok',r.lb);bb.onclick=function(){if(!ready())return;
         if(r.busy==='poll')pollNow();
         else if(r.busy==='time'){
-          /* V18.5 (п.3): оверлей до обновления строк времени. V19.0.0 (п.5): платой ведётся
-             text_sensor ctl_time_status («Статус синхронизации времени») — прошивка публикует
-             каждый шаг и финальное «готово (ЧЧ:ММ:СС)»; оверлей закрывается на ЛЮБОЙ смене
-             статуса-вердикта. Раньше окно ждало смены строк времени и могло не пропасть, если
-             у платы не было времени (строка «Время платы» не перепубликовалась). Таймаут 60 с:
-             прошивка может включать зажигание и ждать ответа контроллера до 45 с. */
-          var s0=g('text_sensor/ctl_time_status');
-          send(r.cmd,'PRESS',r.ok);
-          busyWatch(function(){var v=g('text_sensor/ctl_time_status');if(!v)return false;
-            if(s0)return v!==s0;                                  /* статус уже был — любая смена (каждый шаг уникален) */
-            return v.indexOf('готово')>=0||v.indexOf('не ответил')>=0},   /* свежий статус: только терминальные строки */
-            'Обновляем время…','Плата не сообщила результат за 60 с: смотрите «Статус синхронизации времени» и журнал платы',60,r.ok);
+          let watch=busyWatch(key=>{
+            if(!/^(text_sensor|sensor)\/ctl_time_status$/.test(key))return false;
+            let v=String(V[key]||'');busySub(v);
+            if(!v.startsWith('обновление времени:'))return false;
+            return /готово|не подтверждены/.test(v)?v:false
+          },'Обновляем время…','Нет итогового ответа за 85 с. Проверьте статус времени.',85,r.ok);
+          watchedSend(r.cmd,'PRESS',watch);
+        }
+        else if(r.cmd==='button/ctl_time_write/command'){
+          let watch=busyWatch(key=>{
+            if(!/^(text_sensor|sensor)\/ctl_time_status$/.test(key))return false;
+            let v=String(V[key]||'');busySub(v);
+            return /^запись времени: (подтверждено|НЕ принято|у платы нет|контроллер не)/i.test(v)?v:false
+          },'Сверяем часы контроллера…','Запись времени не подтверждена. Проверьте журнал.',85,r.ok);
+          watchedSend(r.cmd,'PRESS',watch);
         }
         else send(r.cmd,'PRESS',r.ok)};
       if(r.full){row.style.cssText='display:block;padding-top:4px';row.firstChild.style.display='none';bb.style.cssText='width:100%'}
@@ -2468,7 +2535,10 @@ function buildRows(rows,det){
         var v=inp.value;
         if(!v){toast('Выберите дату и время');return}
         var val=v.replace('T',' ');if(val.length===16)val+=':00';
-        send(r.cmd1,val,null);send(r.cmd2,'PRESS',r.ok);
+        bb.disabled=true;
+        sendRaw(r.cmd1,val).then(()=>until56(()=>g('text/time_manual')===val))
+          .then(()=>sendRaw(r.cmd2,'PRESS')).then(()=>toast(r.ok),e=>toast('Нет подтверждения: '+e.message))
+          .finally(()=>bb.disabled=false);
       };
       row.appendChild(inp);row.appendChild(bb);
     }
@@ -2522,13 +2592,13 @@ function renderSettings(){
   var ok=!!transport()&&boardOnline();
   /* V17.4: настройки с зависимостью (r.en) — тумблер затемняется, пока условие не выполнено,
      состояние при этом продолжит показываться. */
-  setSw.forEach(function(x){var dis=x.en&&!x.en();x.b.setAttribute('aria-checked',g('switch/'+x.k)==='ON');x.b.classList.toggle('off',!ok||!!dis)});
+  setSw.forEach(function(x){x.b.setAttribute('aria-busy',TRACKED.some(t=>!t.done&&t.key==='switch/'+x.k)?'true':'false');var dis=x.en&&!x.en();x.b.setAttribute('aria-checked',g('switch/'+x.k)==='ON');x.b.classList.toggle('off',!ok||!!dis)});
   setNum.forEach(function(x){
-    if(document.activeElement===x.inp||x.inp.dataset.dirty)return;
+    if(x.inp.disabled||document.activeElement===x.inp||x.inp.dataset.dirty)return;
     var v=num('number/'+x.k);if(v!==null)x.inp.value=String(Math.round(v*10)/10);
   });
   /* V19.3.0 (п.1): time-поля расписания — минуты → ЧЧ:ММ */
-  setTm.forEach(function(x){if(document.activeElement===x.inp||x.inp.dataset.dirty)return;var v=num('number/'+x.k);if(v!==null)x.inp.value=mmToHHMM(v)});
+  setTm.forEach(function(x){if(x.inp.disabled||document.activeElement===x.inp||x.inp.dataset.dirty)return;var v=num('number/'+x.k);if(v!==null)x.inp.value=mmToHHMM(v)});
   /* V19.3.5 (п.3): поля дней расписания. Интервал включён (switch i1/i2 ON) — поля показывают
      времена с платы; выключен — поля пустые и строка приглушена: времена на плате не используются,
      «пустой интервал = выключен» должно быть видно всегда (п.3). */
@@ -2542,17 +2612,21 @@ function renderSettings(){
     });
     x.ln[0].classList.toggle('off',!en1);x.ln[1].classList.toggle('off',!en2);
   });
-  setSel.forEach(function(x){var v=g('select/'+x.k);if(v)x.e.value=v});
-  setTxt.forEach(function(x){x.e.textContent=gTxt(x.k)||'—'});
+  setSel.forEach(function(x){var v=g('select/'+x.k);if(v&&!x.e.disabled)x.e.value=v});
+  setTxt.forEach(function(x){let v=gTxt(x.k)||'—';if(x.e.textContent!==v)x.e.textContent=v});
   /* V15.10 (п.30): read-only sensor. kind='sensor' (число) или 'text_sensor' (строка). */
   setRO.forEach(function(x){
     var s;
     if(x.kind==='text_sensor'){s=gTxt(x.k)||''}
     else{var v=num(x.kind+'/'+x.k);s=(v===null||!isFinite(v))?'—':String(v.toFixed(x.dec))}
+    if(x.last===s)return;x.last=s;
     if(x.unit){x.e.textContent='';x.e.appendChild(T(s));if(s!=='—'){var u=el('span','unit',' '+x.unit);u.style.fontSize='12px';u.style.color='#9aa7ae';x.e.appendChild(u)}}else{x.e.textContent=s}
   });
 }
 function diagText(){
+  return transportInfo()+'\nModbus · '+(gTxt('bus_stats')||'—')+'\nПоследнее подтверждение · '+(lastConfirm||'—')
+}
+function transportInfo(){
   return 'Источник: интернет (брокер '+cfg.host+':'+cfg.port+cfg.path+(cfg.ssl?', wss':', ws')+')\nСостояние: '+(conn.t||conn.s)+'; сообщений получено: '+DBG.mMsgs+'\nЛокальный адрес платы: '+(gTxt('local_ip')||'—')+' (для прямого подключения по сети)\nЗначений в памяти страницы: '+Object.keys(V).length+'; страница по '+location.protocol.replace(':','');
 }
 var diagT=null;
@@ -2650,7 +2724,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5.8').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5.9').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
