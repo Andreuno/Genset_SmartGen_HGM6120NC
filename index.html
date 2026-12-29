@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5.6">
+<link rel="manifest" href="manifest.webmanifest?v=19.5.8">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -340,7 +340,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5.6</div>
+<div class="uiVer">Версия интерфейса — 19.5.8</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -1490,6 +1490,11 @@ function validBackup(o,full){
   function bad(k){throw Error('Некорректный дамп: '+k)}
   if(!o||Array.isArray(o)||typeof o!=='object'||!o.fw||typeof o.fw!=='string')bad('версия');
   function between(v,a,b){return Number.isInteger(v)&&v>=a&&v<=b}
+  // A file has a format version. Only a live board response carries a write ticket.
+  if('dump_format' in o&&o.dump_format!==1)bad('dump_format');
+  if('snapshot' in o&&(typeof o.snapshot!=='string'||!/^[a-f0-9]{8}$/.test(o.snapshot)))bad('snapshot');
+  var modern='dump_format' in o||/^19[.]5[.](?:[6-9]|[1-9]\d+)$/.test(o.fw);
+  full=full||modern||'snapshot' in o;
   var max=o.history_max??30;
   if(!between(max,10,30))bad('history_max');
   var bounds={h_head:[0,max-1],h_count:[0,max],hist_schema:[1,1],last_starts:[-1,655359999],pending_starts:[0,655359999]};
@@ -1504,7 +1509,7 @@ function validBackup(o,full){
       if(k==='h_fix'&&((v&127)>101||((v>>>7)&127)>101))bad(k);
     })
   });
-  if(o.rates&&(!Array.isArray(o.rates)||o.rates.length!==4||!o.rates.every(x=>between(x,0,65535))))bad('rates');
+  if((modern||'rates' in o)&&(!Array.isArray(o.rates)||o.rates.length!==4||!o.rates.every(x=>between(x,0,65535))))bad('rates');
   Object.keys(RESTORE_TYPES).forEach(function(k){
     if(!(k in o)){if(full&&(k!=='auto_schedule_hide'||o.rates))bad(k);return}
     var a=RESTORE_TYPES[k],v=o[k];
@@ -1537,18 +1542,28 @@ async function snapshot(){
   let d=JSON.parse(raw);
   if(d.error)throw Error(d.error);
   if(!d.fw||!Array.isArray(d.h_t0)||ticket&&ticket!==d.snapshot)throw Error('Неполный дамп');
-  if(d.snapshot)validBackup(d,true);
+  if(typeof d.snapshot!=='string'||!d.rates||!('auto_schedule_hide' in d))throw Error('Неполный ответ платы. Проверьте версию прошивки');
+  validBackup(d,true);
   return d
 }
+function backupJSON(o){
+  validBackup(o,true);
+  if(!o.rates)throw Error('Нет номиналов расхода');
+  // Fixed field order, independent of transport, board ticket and download time.
+  var file={dump_format:1,fw:o.fw};
+  for(let k of [...Object.keys(RESTORE_TYPES),'rates',...Object.keys(GLOBAL_KEYS)])file[k]=o[k];
+  return JSON.stringify(file)
+}
 function downloadBackup(o){
-  var json=JSON.stringify(o),blob=new Blob([json],{type:'application/json'});
+  var json=backupJSON(o),blob=new Blob([json],{type:'application/json'});
   var a=document.createElement('a'),url=URL.createObjectURL(blob);
   a.href=url;a.download='genset_dump_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
   return a.download
 }
 $('dumpDl').onclick=async function(){
-  if(!ready()||!boardOnline()||busyDump)return;
+  if(busyDump)return;
+  if(!ready()||!boardOnline())return dumpLog('Нет связи с платой',true);
   busyDump=true;dumpLog('Запрашиваем дамп…');
   try{dumpLog('Скачивание запрошено. Проверьте файл '+downloadBackup(await snapshot()))}
   catch(e){dumpLog(e.message,true)}finally{busyDump=false}
@@ -1559,9 +1574,9 @@ $('dumpFile').onchange=async function(){
   try{
     if(f.size>131072)throw Error('Файл больше 128 КБ');
     var data=JSON.parse((await f.text()).replace(/^\uFEFF/,''));
-    if(!data.snapshot&&data.net_priority==='eth')data.net_priority='ethernet';
-    validBackup(data,!!data.snapshot);
-    if(!Object.keys(data).some(k=>RESTORE_TYPES[k]||GLOBAL_KEYS[k]))throw Error('Нет настроек GenRem');
+    if(data&&!data.snapshot&&!data.dump_format&&data.net_priority==='eth')data.net_priority='ethernet';
+    validBackup(data,false);
+    if(!Object.keys(data).some(k=>Object.prototype.hasOwnProperty.call(RESTORE_TYPES,k)||Object.prototype.hasOwnProperty.call(GLOBAL_KEYS,k)||k==='rates'))throw Error('Нет настроек GenRem');
     ask('Восстановить данные?','Настройки и история из файла заменят данные на плате. Проверьте выбранное устройство. Автоматика может изменить режим работы.',()=>{
       if(Object.keys(data).some(k=>k.startsWith('auto_schedule'))){
         if(!passH()||!g('text/panel_pass'))return dumpLog('Дождитесь загрузки пароля платы',true);
@@ -1588,7 +1603,7 @@ function encodeRing(data){
   return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
 }
 async function commitRing(current,data){
-  if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Нужны прошивка 19.5.6 и актуальный лимит');
+  if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Проверьте версию прошивки и лимит истории');
   validBackup(data,true);
   let token=current.snapshot,s=encodeRing(data);
   async function sendPart(payload){
@@ -1606,10 +1621,10 @@ async function dumpRestore(data,restorePin){
   if(busyDump)return;
   busyDump=true;
   try{
-    if(!boardOnline()||g('binary_sensor/running')==='ON')throw Error('Проверьте связь и остановку двигателя');
-    validBackup(data,!!data.snapshot);
+    if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
+    validBackup(data,false);
     let before=await snapshot();
-    if(!before.rates)throw Error('Нужна прошивка 19.5.6');
+    if(!before.rates)throw Error('Нужна прошивка 19.5.8');
     let keys=Object.keys(RESTORE_TYPES).filter(k=>k in data&&k!=='auto_schedule');
     let scheduleChanged=keys.some(k=>k.startsWith('auto_schedule_')&&!equal52(before[k],data[k]));
     let enable=data.auto_schedule??before.auto_schedule;
@@ -1639,7 +1654,10 @@ async function dumpRestore(data,restorePin){
       if(!sameRing(updated,read))await commitRing(read,updated)
     }
     if(enable&&!read.auto_schedule)await setting('auto_schedule',true);
-    if((await snapshot()).auto_schedule!==enable)throw Error('Расписание не подтверждено');
+    let finalState=await snapshot();
+    if(finalState.auto_schedule!==enable)throw Error('Расписание не подтверждено');
+    if([...keys,'rates',...Object.keys(GLOBAL_KEYS)].some(k=>k in data&&!equal52(data[k],finalState[k])))
+      throw Error('Итоговая сверка дампа не пройдена');
     dumpLog('Восстановлено и проверено. Полей: '+keys.length)
 
   }catch(e){dumpLog('Восстановление прервано. '+e.message+'. Возможна частичная запись.',true)}finally{busyDump=false}
@@ -1676,13 +1694,13 @@ function repairPlan(o){
   });
   return {values:newFix,rows:stats[0],fields:stats[1]}
 }
-function backupLocal(o){
-  var s=JSON.stringify(o);
-  localStorage.setItem('genrem_before_repair',s);
-  if(localStorage.getItem('genrem_before_repair')!==s)throw Error('Локальная копия не прошла проверку');
-  return downloadBackup(o)
+function autoRepair(){
+  if(busyDump||!ready())return;
+  ask('Внимание! История запусков изменится',
+      'Рефакторинг заполнит пропуски в истории расчётными значениями. Панель сначала запросит полный дамп с платы. Сохраните файл для отката. Запись потребует отдельного подтверждения.',
+      prepareRepair)
 }
-async function autoRepair(){
+async function prepareRepair(){
   if(busyDump||!ready())return;
   var status=$('repairStatus');busyDump=true;
   function msg(t){status.textContent=t}
@@ -1690,15 +1708,16 @@ async function autoRepair(){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Нужны связь и остановленный двигатель');
     msg('Получение данных платы…');
     var o=await snapshot();
-    if(!o.snapshot||!o.rates)throw Error('Нужна прошивка 19.5.6');
-    var file=backupLocal(o),plan=repairPlan(o);
-    if(!plan.rows){msg('Копия создана. Нет изменений с достаточными данными.');return}
-    msg('Резервная копия создана. Изменения ожидают подтверждения.');
-    ask('Проверить и применить?','Проверьте скачивание '+file+'. Изменится записей: '+plan.rows+'. Оценок: '+plan.fields+'. Пропуски будут заполнены в самих записях. Исходные данные останутся в копии.',async function(){
+    if(!o.snapshot||!o.rates)throw Error('Нужна прошивка 19.5.8');
+    var plan=repairPlan(o);
+    if(!plan.rows){msg('Нет пропусков, которые можно обоснованно заполнить. Записей не изменено.');return}
+    var file=downloadBackup(o);
+    msg('Запрошено скачивание дампа. До подтверждения история не изменится.');
+    ask('Применить изменения?','Проверьте, что файл '+file+' сохранён. Если его нет, нажмите «Отмена». Записей к изменению: '+plan.rows+'. Расчётных значений: '+plan.fields+'.',async function(){
       if(busyDump)return;busyDump=true;
       try{
         var latest=await snapshot();
-        if(g('binary_sensor/running')!=='OFF'||!latest.snapshot||Object.keys(o).some(k=>k!=='snapshot'&&!equal52(o[k],latest[k])))throw Error('Данные изменились. Начните заново');
+        if(g('binary_sensor/running')!=='OFF'||!latest.snapshot||backupJSON(o)!==backupJSON(latest))throw Error('Данные изменились. Начните заново');
         msg('Запись и сверка…');
         let data=JSON.parse(JSON.stringify(latest));data.h_fix=plan.values;
         data.h_fix.forEach((v,i)=>{
@@ -1740,16 +1759,12 @@ async function openHistEditor(){
   status.textContent='Чтение истории…';$('histEditRows').textContent='';editBase=null;HIST_RECS=[];
   try{
     let obj=await snapshot();if(editEpoch!==epoch)return;
-    if(!obj.rates||!obj.snapshot)throw Error('Нужна прошивка 19.5.6');
+    if(!obj.rates||!obj.snapshot)throw Error('Нужна прошивка 19.5.8');
     validBackup(obj,true);histEditRender(obj,status);editBase=obj;editLock(false)
   }catch(e){if(epoch===editEpoch)status.textContent=e.message}
 }
 DLGS.openHistEditor=openHistEditor;
 DLGS.repair=autoRepair;
-DLGS.lastRepair=function(){
-  try{var d=JSON.parse(localStorage.getItem('genrem_before_repair'));validBackup(d,true);downloadBackup(d)}
-  catch(e){$('repairStatus').textContent='Нет резервной копии на этом устройстве.'}
-};
 function histEditRender(obj,status){
   var M=parseInt(obj.history_max,10);if(!isFinite(M)||M<10)M=20;if(M>30)M=30;
   var cnt=parseInt(obj.h_count,10)||0,head=parseInt(obj.h_head,10)||0;
@@ -2228,7 +2243,6 @@ var SETUP=[
    {t:'num',k:'history_max',lb:'Записей в истории запусков',min:10,max:30,step:1,hint:'При уменьшении остаются последние записи. Сначала скачайте копию.'},
    {t:'btnAsk',k:'clear_history',lb:'Очистить историю запусков',cmd:'button/clear_history/command',ask:'Все записи запусков будут удалены из памяти платы.',ok:'История очищена',hint:'Удаляет записи истории на плате. Моточасы, аварии и средняя длительность обновятся после ответа платы.'},
    {t:'btnDlg',lb:'Автоматический рефакторинг записей',fn:'repair'},
-   {t:'btnDlg',lb:'Скачать копию до исправления',fn:'lastRepair'},
    {t:'btnDlg',lb:'Редактор истории',fn:'openHistEditor',hint:'Открывает модальный редактор записей истории: добавить, удалить, изменить поля (дата, длительность, топливо, моточасы, пик, источник, тип остановки). Правки замещают текущую историю на плате через restore_global — плата сама обновит историю и статистику.'}]}]},
  {sec:'Двигатель',rows:[
   {t:'sub',name:'Подогрев двигателя',rows:[
@@ -2418,7 +2432,7 @@ function buildRows(rows,det){
       if(r.fn==='repair'){
         bb.id='repairBtn';bb.style.cssText+=';height:auto;white-space:normal;padding:10px;width:100%';
         row.style.display='block';
-        var st=el('div','unit','Сохраняет копию и заполняет только обоснованные пропуски.');st.id='repairStatus';st.setAttribute('role','status');row.appendChild(st)
+        var st=el('div','unit','Перед записью скачайте и проверьте полный дамп. Расчётные значения заполнят только пропуски.');st.id='repairStatus';st.setAttribute('role','status');row.appendChild(st)
       }
     }else if(r.t==='rates'){
       row.id='rateBox';row.style.display='block';
@@ -2636,7 +2650,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5.6').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5.8').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
