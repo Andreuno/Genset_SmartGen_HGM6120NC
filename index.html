@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5.2">
+<link rel="manifest" href="manifest.webmanifest?v=19.5.6">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -254,6 +254,8 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
       <button class="tog" id="tRem" role="switch" aria-checked="false" aria-label="Разрешение Remote"><span></span></button></div>
     <div class="sw hide" id="htrRow"><div><div style="font-size:16px;font-weight:600">Подогрев двигателя</div><div class="unit">реле 3, подогреватель 220 В</div></div>
       <button class="tog" id="htr" role="switch" aria-checked="false" aria-label="Подогрев двигателя"><span></span></button></div>
+    <div class="sw hide" id="asMain"><div><div style="font-size:16px;font-weight:600">AUTO по расписанию</div><div class="unit" id="asDays"></div></div>
+      <button class="tog" id="asToggle" role="switch" aria-checked="false" aria-label="AUTO по расписанию"><span></span></button></div>
     <div class="btns">
       <button class="btn start" data-c="start">Start</button><button class="btn stop" data-c="stop">Stop</button>
       <button class="btn" data-c="auto">Auto</button><button class="btn" data-c="manual">Manual</button>
@@ -320,8 +322,8 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div>
   <div class="c3">
   <div class="h">История запусков <span class="dim" style="font-weight:400">(последние <span id="histN">—</span>)</span></div>
-  <div id="smartStat" class="dim" style="padding:0 12px 8px" hidden></div>
   <div class="card hist" id="hist"></div>
+  <div id="smartStat" class="dim" style="padding:0 12px 8px" hidden></div>
   <dialog id="runDetails" aria-labelledby="runTitle">
     <div class="runHead"><h3 id="runTitle">Сведения о запуске</h3></div>
     <div id="runText"></div>
@@ -338,7 +340,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5.2</div>
+<div class="uiVer">Версия интерфейса — 19.5.6</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
@@ -946,6 +948,10 @@ function render(){
      пока настройка включена; включить её можно только при активном автомате по температуре ОЖ,
      при выключении автомата настройка сбрасывается сама — строка возвращается на место. */
   $('htrRow').classList.toggle('hide',hideKnown('heater_hide_main'));
+  $('asMain').classList.toggle('hide',g('switch/auto_schedule_hide')!=='OFF');
+  $('asToggle').setAttribute('aria-checked',g('switch/auto_schedule')==='ON');
+  $('asDays').textContent=activeDays();
+  syncRates();
   /* V17.9: сноски вместо скрытых тумблеров — «Remote: Включено (авто)» / «Подогрев двигателя:
      Выключено (авто)». Пометка «(авто)» честная: сноска показывается, только когда родительский
      режим активен (привязка/автомат — инвариант V17.7 гарантирует это для Remote; для подогрева
@@ -968,7 +974,7 @@ function render(){
   var aS=$('hidNA'),asSt=g('text_sensor/auto_schedule_state');
   var asShow=g('switch/auto_schedule_note')==='ON'&&g('switch/auto_schedule')==='ON'&&!!asSt;
   if(asShow){aS.textContent='Auto по расписанию: '+(asSt==='ON'?'активно (в окне расписания)':asSt==='HOLD'?'завершение — удержание Auto':'ожидание окна');
-    aS.title='Состояние окна «Auto по расписанию» (Настройки платы → Контроллер). В окне расписание само включает зажигание и режим Auto и закрывает их по времени отключения.';
+    aS.title='Состояние окна «Auto по расписанию» (Настройки платы → Контроллер). В окне расписание само включает зажигание и режим Auto. Завершение окна не отправляет Stop.';
     aS.style.display='';}
   else aS.style.display='none';
   $('hidN').style.display=(rN||hN||asShow)?'':'none';
@@ -1017,6 +1023,11 @@ function render(){
 
   metEls.forEach(function(x){
     var m=x.m,show=live||m[6],v=show?num(m[1]):null;           /* последние известные показатели видны и без зажигания */
+    if(m[1]==='sensor/fuel_rate'){
+      let running=g('binary_sensor/running')==='ON',n=running&&live?nominal(num('sensor/load')):0;
+      if(n)v=n;
+      x.d.firstChild.textContent='Расход топлива · '+(n?'оценка':running?'по истории / номиналу':'средний');
+    }
     x.v.textContent=v===null?'—':v.toFixed(m[2]).replace('.',',');
     if(x.bar)x.bar.style.width=(v===null?0:Math.max(0,Math.min(100,v)))+'%';
     if(x.lit){                                                /* для «Топливо»: литры = уровень % × объём бака / 100 */
@@ -1074,7 +1085,7 @@ function render(){
   $('tlResetReason').textContent=(function(){var v=num('sensor/reset_reason');if(v===null)return '—';var map={1:'включение питания',3:'программный сброс',4:'watchdog/panic',5:'просадка питания (brownout)',15:'OTA-обновление'};return map[Math.round(v)]||('код '+Math.round(v))})();
   $('tlCpuTemp').textContent=(function(){var v=num('sensor/cpu_temp');return (v===null||!isFinite(v))?'нет датчика':v.toFixed(1).replace('.',',')+' °C'})();
   /* V15.9: размер журнала платы. */
-  var bls=num('sensor/board_log_size');$('boardLogSize').textContent=(bls===null?'—':Math.round(bls)+' КБ');
+  var bls=num('sensor/board_log_size');$('boardLogSize').textContent=(bls===null?'—':Number(bls.toFixed(2))+' КБ');
   /* V15.9: статистика запусков из истории (считает плата). */
   $('statHours').textContent=(function(){var v=num('sensor/hours_last_30');return v===null?'—':v.toFixed(1).replace('.',',')+' ч'})();
   $('statAlarm').textContent=(function(){var h=gTxt('run_history')||'';if(!h||h.indexOf('нет записей')===0)return '—';var t=0,a=0;h.split('\n').forEach(function(l){var p=l.split(' | ');if(p.length<5)return;t++;if(/АВАРИЯ/.test(p[4]))a++});return t?a+' из '+t:'—'})();
@@ -1102,17 +1113,22 @@ function render(){
   renderHist();
 }
 // V19.5.2. Replay persisted samples chronologically. No output goes to a controller.
-function fuelReplay(records,error){
+function fuelReplay(records,error,table,tankSize){
   var tol=Math.max(2,Math.min(20,Number(error)||0)),anchor=null,candidate=null,rates=[];
   function valid(x){return Number.isFinite(x)&&x>=0&&x<=100}
   function median(){var a=rates.slice().sort(function(x,y){return x-y});return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:null}
   records.forEach(function(r){
     var hours=r.sec/3600, weight=valid(r.peak)?0.65+0.007*r.peak:1;
     var before=valid(r.fb)?r.fb:null, after=valid(r.fa)?r.fa:null;
-    var rate=median(), predicted=rate===null?0:rate*hours*weight;
-    var gap=r.miss>0&&r.miss!==255;
+    var rate=median(), norm=table?nominal(r.peak,table):0, capacity=tankSize;
+    if(norm&&capacity>0){
+      let configured=norm*100/capacity/weight;
+      rate=rates.length>=3&&rate>=configured/2&&rate<=configured*2?0.7*configured+0.3*rate:configured;
+    }
+    var predicted=rate===null?0:rate*hours*weight;
+    var gap=r.miss>0;
     var why=[],safe=hours>0&&hours<=168&&r.end!==2&&!gap;
-    if(gap)why.push('Есть пропуски в истории');
+    if(gap)why.push(r.miss===255?'Неизвестно число пропусков':'Есть пропуски в истории');
     if(r.end===2)why.push('Перезагрузка, длительность приблизительная');
     if(anchor!==null&&before!==null&&Math.abs(before-anchor)>tol){
       if(candidate!==null&&Math.abs(before-candidate)<=tol){
@@ -1134,7 +1150,7 @@ function fuelReplay(records,error){
       if(after!==null){candidate=after;why.push(after>start?'Рост уровня, возможна дозаправка':'Выброс после остановки')}
       else why.push('Нет замера после остановки');
     }
-    if(safe&&ok&&before!==null&&hours>=0.25&&before-after>0.5){
+    if(!(r.fix&16383)&&r.miss!==255&&safe&&ok&&before!==null&&hours>=0.25&&before-after>0.5){
       var sample=(before-after)/(hours*weight);
       if(sample<=15&&(rates.length<3||(sample>=rate/3&&sample<=rate*3)))rates.push(sample);
     }
@@ -1142,7 +1158,7 @@ function fuelReplay(records,error){
     if(ok&&safe&&rate!==null&&forecast!==null&&Math.abs(after-forecast)<=tol)
       end=0.65*after+0.35*forecast;
     if(!ok&&start!==null)why.push(rate!==null&&safe?'Прогноз по истории и пику нагрузки':'Последний уровень без прогноза расхода');
-    r.est={before:start,after:end,reason:why.join('. ')||'Замеры согласованы',samples:rates.length};
+    r.est={before:start,after:end,reason:why.join('. ')||'Замеры согласованы',samples:rates.length,model:rate!==null};
     anchor=end;
   });
   return {rate:median(),samples:rates.length,level:anchor};
@@ -1174,7 +1190,7 @@ function runDetails(p,r,src,tank){
     var f=fixes(r.fix||0);
     ['fb','fa'].forEach(function(k){
       var t=tile(k==='fb'?'Топливо до':'Топливо после',fuelLabel(r[k],tank));
-      if(f[k]!==null)t.appendChild(el('div','estimateLine','Восстановлено · '+fuelLabel(f[k],tank)))
+      if(f[k]!==null)t.appendChild(el('div','estimateLine',Number.isFinite(r[k])?'Расчётное значение':'Оценка · '+fuelLabel(f[k],tank)))
     });
     if(r.est){
       tile('Оценка до → после',fuelLabel(r.est.before,tank)+' → '+fuelLabel(r.est.after,tank),'wide estimated');
@@ -1183,7 +1199,7 @@ function runDetails(p,r,src,tank){
   }else tile('Топливо до → после',(p[2]||missing).replace(/—/g,missing),'wide');
   tile('Пик нагрузки',r?(Number.isFinite(r.peak)?r.peak+'%':missing):(p[3]||missing).replace(/^пик /,''));
   var hours=tile('Моточасы всего',r&&Number.isFinite(r.hrs)?r.hrs+' ч':missing);
-  if(r&&f.hrs!==null)hours.appendChild(el('div','estimateLine','Оценка · '+f.hrs+' ч'));
+  if(r&&f.hrs!==null)hours.appendChild(el('div','estimateLine',Number.isFinite(r.hrs)?'Расчётное значение':'Оценка · '+f.hrs+' ч'));
   tile('Источник',r?['ключ / кнопка','приложение','автоматика'][r.src]||missing:src);
   tile('Завершение',['без аварии','авария','перезагрузка'][end]||missing,end===1?'alarmTile':'');
   if(end===2)note('Причина остановки неизвестна. Длительность приблизительная.');
@@ -1204,7 +1220,7 @@ function renderHist(){
   var hm=(hv!==null&&hv>=10&&hv<=30)?Math.round(hv):30;
   var histN=$('histN');if(histN)histN.textContent=(hv!==null&&hv>=10&&hv<=30)?String(hm):'—';
   var smart=g('switch/smart_fuel')==='ON',tank=num('number/fuel_tank_l'),err=num('number/fuel_sensor_error');
-  var signature=JSON.stringify([h,hm,smart,tank,err]);
+  var signature=JSON.stringify([h,hm,smart,tank,err,rates56()]);
   if(signature===lastHist)return;lastHist=signature;
   $('smartStat').hidden=true;
   var box=$('hist');box.textContent='';
@@ -1220,10 +1236,10 @@ function renderHist(){
   if(!lines.every(unpackRun))lines.sort(function(a,b){return hkey(b)-hkey(a)});
   var recs=lines.slice(0,hm).map(unpackRun);
   if(smart){
-    var stat=fuelReplay(recs.filter(Boolean).reverse(),err);
+    var stat=fuelReplay(recs.filter(Boolean).reverse(),err,rates56(),tank);
     $('smartStat').hidden=false;
     $('smartStat').textContent='Оценка после последнего запуска: '+fuelLabel(stat.level,tank)+
-      ' · Расчёт при пике 50%: '+(stat.rate!==null&&tank>0?(stat.rate*tank/100).toFixed(2)+' л/ч':'нет данных')+' · Обучающих записей: '+stat.samples;
+      (nominal(50)?' · Номинал при 50%: '+nominal(50).toFixed(2)+' л/ч':' · Расчёт при пике 50%: '+(stat.rate!==null&&tank>0?(stat.rate*tank/100).toFixed(2)+' л/ч':'нет данных'))+' · Обучающих записей: '+stat.samples;
   }
   lines.slice(0,hm).forEach(function(line,index){
     var p=line.split(' | ');
@@ -1241,14 +1257,7 @@ function renderHist(){
     var mm=rest.match(/\+(\d+)/);if(mm)tags.appendChild(el('span','tag',(+mm[1]===254?'не менее 254':'+'+mm[1])+' пропущено'));
     a.appendChild(b);a.appendChild(tags);row.appendChild(a);
     row.appendChild(el('div','dim','топливо '+p[2]+' · '+p[3].replace(/^пик\s*/,'пик нагрузки ')));
-    if(record&&record.fix){
-      var f=fixes(record.fix),full=[];
-      if(f.fb!==null)full.push('до '+fuelLabel(f.fb,tank));
-      if(f.fa!==null)full.push('после '+fuelLabel(f.fa,tank));
-      if(f.hrs!==null)full.push(f.hrs+' ч');
-      row.appendChild(el('div','estimateLine','Восстановлено · '+full.join(' · ')))
-    }
-    if(record&&record.est)row.appendChild(el('div','dim','Оценка: '+fuelLabel(record.est.before,tank)+' → '+fuelLabel(record.est.after,tank)));
+
     box.appendChild(row);
   });
 }
@@ -1310,6 +1319,51 @@ function send(sub,payload,okMsg){
    Для критических команд (ignition, start, stop) — toast «выполнено» только когда плата подтвердила. */
 function sendTrackedNet(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt){
   sendTracked(sub,payload,okMsg,watchKey,wantValue,doneMsg,timeoutS,busyTxt);
+}
+function activeDays(){
+  let names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],out=[];
+  'mon tue wed thu fri sat sun'.split(' ').forEach((d,i)=>{
+    let k='auto_schedule_'+d;
+    if(g('switch/'+k)==='ON'&&[1,2].some(n=>{
+      let a=num('number/'+k+'_on'+n),b=num('number/'+k+'_off'+n);
+      return g('switch/'+k+'_i'+n)==='ON'&&a!==null&&b!==null&&a!==b
+    }))out.push(names[i])
+  });return out.join(', ')||'Интервалы не заданы'
+}
+function scheduleToggle(){
+  if(!ready())return;
+  let old=g('switch/auto_schedule');
+  if(!passH()||!/^\d{4}$/.test(g('text/panel_pass')||'')||!['ON','OFF'].includes(old))return toast('Дождитесь загрузки пароля и состояния платы');
+  pinGate('AUTO по расписанию',async function(pin){
+    if(!pin||!ready()||g('switch/auto_schedule')!==old)return;
+    try{
+      await sendRaw('text/panel_pass/command','A'+(old==='ON'?'0':'1')+pin);
+      await until56(()=>g('switch/auto_schedule')===(old==='ON'?'OFF':'ON'));
+      toast(old==='ON'?'Расписание выключено':'Расписание включено')
+    }catch(e){toast(e.message)}
+  })
+}
+$('asToggle').onclick=scheduleToggle;
+const sleep56=ms=>new Promise(r=>setTimeout(r,ms));
+async function until56(check){
+  for(let n=0;n<100;n++){if(check())return;await sleep56(100)}
+  throw Error('Нет подтверждения платы')
+}
+function rates56(){
+  let a=(gTxt('rate_config')||'').split(',').map(Number);
+  return a.length===4&&a.every(x=>Number.isInteger(x)&&x>=0&&x<=65535)?a:[0,0,0,0]
+}
+function syncRates(){
+  let b=$('rateBox');if(!b||b.dataset.dirty)return;
+  let a=rates56();b.querySelectorAll('input').forEach((v,i)=>{if(document.activeElement!==v)v.value=a[i]?a[i]/100:''})
+}
+async function setRates(a){
+  let s=a.join(',');
+  await sendRaw('text/restore_global/command','rates:'+s);
+  await until56(()=>gTxt('rate_config')===s)
+}
+function nominal(load,a=rates56()){
+  return Number.isFinite(load)&&load>=0?(a[load<=25?0:load<=50?1:load<=75?2:3]||0)/100:0
 }
 function ready(){
   if(!transport()){toast(HOW==='локально'?'Нет связи с платой':'Нет связи с брокером');return false}
@@ -1429,13 +1483,14 @@ function sendRaw(sub,payload){
 }
 function dumpLog(msg,err){var el=$('dumpLog');if(el){el.textContent=msg;el.style.color=err?'#ffb020':'#9aa7ae'}}
 var RESTORE_TYPES={"ignition_idle_off":["switch"],"heater_off_run":["switch"],"heater_no_mains_off":["switch"],"heater_auto":["switch"],"heater_hide_main":["switch"],"heater_hide_note":["switch"],"poll_enabled":["switch"],"poll_on_boot":["switch"],"poll_1_enabled":["switch"],"poll_2_enabled":["switch"],"poll_3_enabled":["switch"],"poll_4_enabled":["switch"],"remember_state":["switch"],"stop_after_engine_stop":["switch"],"smart_fuel":["switch"],"manual_on_start":["switch"],"show_controller_state":["switch"],"remote_bind_ignition":["switch"],"remote_hide_main":["switch"],"remote_hide_note":["switch"],"notify_alarm":["switch"],"notify_alarm_clear":["switch"],"notify_mains_off":["switch"],"notify_mains_on":["switch"],"notify_start":["switch"],"notify_stop":["switch"],"notify_mode":["switch"],"notify_history":["switch"],"notify_ign_idle":["switch"],"auto_schedule":["switch"],"auto_schedule_note":["switch"],"auto_schedule_mon":["switch"],"auto_schedule_mon_i1":["switch"],"auto_schedule_mon_i2":["switch"],"auto_schedule_tue":["switch"],"auto_schedule_tue_i1":["switch"],"auto_schedule_tue_i2":["switch"],"auto_schedule_wed":["switch"],"auto_schedule_wed_i1":["switch"],"auto_schedule_wed_i2":["switch"],"auto_schedule_thu":["switch"],"auto_schedule_thu_i1":["switch"],"auto_schedule_thu_i2":["switch"],"auto_schedule_fri":["switch"],"auto_schedule_fri_i1":["switch"],"auto_schedule_fri_i2":["switch"],"auto_schedule_sat":["switch"],"auto_schedule_sat_i1":["switch"],"auto_schedule_sat_i2":["switch"],"auto_schedule_sun":["switch"],"auto_schedule_sun_i1":["switch"],"auto_schedule_sun_i2":["switch"],"notify_err":["switch"],"time_ntp_sync":["switch"],"time_controller_backup":["switch"],"web_heap_min":["number",0,120],"web_watchdog":["number",30,600],"stop_pause":["number",0,30],"ignition_idle_min":["number",1,240],"auto_schedule_hold_min":["number",0,120],"auto_schedule_mon_on1":["number",0,1439],"auto_schedule_mon_off1":["number",0,1439],"auto_schedule_mon_on2":["number",0,1439],"auto_schedule_mon_off2":["number",0,1439],"auto_schedule_tue_on1":["number",0,1439],"auto_schedule_tue_off1":["number",0,1439],"auto_schedule_tue_on2":["number",0,1439],"auto_schedule_tue_off2":["number",0,1439],"auto_schedule_wed_on1":["number",0,1439],"auto_schedule_wed_off1":["number",0,1439],"auto_schedule_wed_on2":["number",0,1439],"auto_schedule_wed_off2":["number",0,1439],"auto_schedule_thu_on1":["number",0,1439],"auto_schedule_thu_off1":["number",0,1439],"auto_schedule_thu_on2":["number",0,1439],"auto_schedule_thu_off2":["number",0,1439],"auto_schedule_fri_on1":["number",0,1439],"auto_schedule_fri_off1":["number",0,1439],"auto_schedule_fri_on2":["number",0,1439],"auto_schedule_fri_off2":["number",0,1439],"auto_schedule_sat_on1":["number",0,1439],"auto_schedule_sat_off1":["number",0,1439],"auto_schedule_sat_on2":["number",0,1439],"auto_schedule_sat_off2":["number",0,1439],"auto_schedule_sun_on1":["number",0,1439],"auto_schedule_sun_off1":["number",0,1439],"auto_schedule_sun_on2":["number",0,1439],"auto_schedule_sun_off2":["number",0,1439],"poll_duration":["number",30,600],"poll_keep_ign_min":["number",0,60],"history_max":["number",10,30],"fuel_tank_l":["number",1,1000],"fuel_sensor_error":["number",0,20],"poll_1_min":["number",1,1440],"poll_1_from":["number",0,23],"poll_1_to":["number",1,24],"poll_2_min":["number",1,1440],"poll_2_from":["number",0,23],"poll_2_to":["number",1,24],"poll_3_min":["number",1,1440],"poll_3_from":["number",0,23],"poll_3_to":["number",1,24],"poll_4_min":["number",1,1440],"poll_4_from":["number",0,23],"poll_4_to":["number",1,24],"net_eth_down":["number",10,300],"heat_temp_min":["number",0,60],"heat_temp_max":["number",1,80],"heat_pause_min":["number",0,60],"net_wifi_hold":["number",10,1440],"net_wifi_fail":["number",30,600],"net_priority":["select",["ethernet","wifi"]],"time_priority":["select",["Сначала NTP (интернет)","Сначала контроллер"]]};
+RESTORE_TYPES.auto_schedule_hide=['switch'];
 var arrays52=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss','h_fix'];
 var busyDump=false;
 function validBackup(o,full){
   function bad(k){throw Error('Некорректный дамп: '+k)}
   if(!o||Array.isArray(o)||typeof o!=='object'||!o.fw||typeof o.fw!=='string')bad('версия');
   function between(v,a,b){return Number.isInteger(v)&&v>=a&&v<=b}
-  var max=o.history_max||30;
+  var max=o.history_max??30;
   if(!between(max,10,30))bad('history_max');
   var bounds={h_head:[0,max-1],h_count:[0,max],hist_schema:[1,1],last_starts:[-1,655359999],pending_starts:[0,655359999]};
   Object.keys(bounds).forEach(function(k){if((full||k in o)&&!between(o[k],bounds[k][0],bounds[k][1]))bad(k)});
@@ -1444,35 +1499,46 @@ function validBackup(o,full){
     if(!Array.isArray(o[k])||o[k].length!==30)bad(k);
     o[k].forEach(function(v){
       if(['h_fb','h_fa','h_hrs','h_peak'].includes(k)){
-        if(v!==null&&(!Number.isFinite(v)||Math.abs(v)>1e9))bad(k);
+        if(v!==null&&(!Number.isFinite(v)||v<0||v>(k==='h_fb'||k==='h_fa'?100:k==='h_peak'?65535:1e9)))bad(k);
       }else if(!between(v,0,k==='h_miss'?255:(k==='h_end'||k==='h_src'?2:4294967295)))bad(k);
       if(k==='h_fix'&&((v&127)>101||((v>>>7)&127)>101))bad(k);
     })
   });
+  if(o.rates&&(!Array.isArray(o.rates)||o.rates.length!==4||!o.rates.every(x=>between(x,0,65535))))bad('rates');
   Object.keys(RESTORE_TYPES).forEach(function(k){
-    if(!(k in o)){if(full)bad(k);return}
+    if(!(k in o)){if(full&&(k!=='auto_schedule_hide'||o.rates))bad(k);return}
     var a=RESTORE_TYPES[k],v=o[k];
     if(a[0]==='switch'?typeof v!=='boolean':a[0]==='number'?!between(v,a[1],a[2]):!a[1].includes(v))bad(k)
   });
   return o
 }
-function snapshot(){
-  return new Promise(function(resolve,reject){
-    var old=gTxt('data_dump'),ticks=0;
-    V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;
-    var iv=setInterval(function(){
-      var raw=gTxt('data_dump');
-      if(++ticks>100){clearInterval(iv);reject(Error('Нет нового дампа. Проверьте соединение и память платы.'));return}
-      if(!raw||raw===old&&raw.indexOf('"snapshot"')>=0)return;
-      clearInterval(iv);
-      try{var d=JSON.parse(raw);if(d.error)throw Error(d.error);
-        if(!d.fw||!Array.isArray(d.h_t0))throw Error('Неполный дамп');
-        if(d.snapshot)validBackup(d,true);
-        resolve(d)
-      }catch(e){reject(e)}
-    },120);
-    sendRaw('button/dump_refresh/command','PRESS').catch(function(e){clearInterval(iv);reject(e)})
-  })
+async function snapshot(){
+  let old=gTxt('data_dump');
+  V['text_sensor/data_dump']=V['sensor/data_dump']=null;
+  await sendRaw('button/dump_refresh/command','PRESS');
+  await until56(()=>{let raw=gTxt('data_dump');return raw&&(!old||raw!==old||raw.includes('"error"'))});
+  let raw=gTxt('data_dump'),ticket;
+  if(!raw.startsWith('{')){
+    let text='',header='',total=0;
+    do{
+      let m=/^([a-f0-9]{8})\|(\d+)\|(\d+)\|(\d+)\|([\s\S]*)$/.exec(raw);
+      if(!m||+m[4]!==text.length||+m[3]>16000||!m[5].length)throw Error('Неполная страница дампа');
+      let sig=m.slice(1,4).join('|');
+      if(header&&sig!==header)throw Error('Дамп изменился во время чтения');
+      header=sig;ticket=m[1];total=+m[3];text+=m[5];
+      if(text.length>=total)break;
+      V['text_sensor/data_dump']=V['sensor/data_dump']=null;
+      await sendRaw('text/restore_global/command','page:'+ticket+':'+text.length);
+      await until56(()=>!!gTxt('data_dump'));raw=gTxt('data_dump')
+    }while(true);
+    if(text.length!==total||hh(text)!==Number(header.split('|')[1]))throw Error('Ошибка сверки дампа');
+    raw=text
+  }
+  let d=JSON.parse(raw);
+  if(d.error)throw Error(d.error);
+  if(!d.fw||!Array.isArray(d.h_t0)||ticket&&ticket!==d.snapshot)throw Error('Неполный дамп');
+  if(d.snapshot)validBackup(d,true);
+  return d
 }
 function downloadBackup(o){
   var json=JSON.stringify(o),blob=new Blob([json],{type:'application/json'});
@@ -1496,50 +1562,86 @@ $('dumpFile').onchange=async function(){
     if(!data.snapshot&&data.net_priority==='eth')data.net_priority='ethernet';
     validBackup(data,!!data.snapshot);
     if(!Object.keys(data).some(k=>RESTORE_TYPES[k]||GLOBAL_KEYS[k]))throw Error('Нет настроек GenRem');
-    ask('Восстановить данные?','Настройки и история из файла заменят данные на плате. Проверьте выбранное устройство. Автоматика может изменить режим работы.',()=>dumpRestore(data))
+    ask('Восстановить данные?','Настройки и история из файла заменят данные на плате. Проверьте выбранное устройство. Автоматика может изменить режим работы.',()=>{
+      if(Object.keys(data).some(k=>k.startsWith('auto_schedule'))){
+        if(!passH()||!g('text/panel_pass'))return dumpLog('Дождитесь загрузки пароля платы',true);
+        pinGate('Восстановить расписание',pin=>dumpRestore(data,pin))
+      }else dumpRestore(data)
+    })
   }catch(e){dumpLog(e.message,true)}
 };
 function equal52(a,b){
   if(Array.isArray(a))return Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>equal52(v,b[i]));
   return a===b||typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<0.001
 }
-async function dumpRestore(data){
+const ringKeys=['history_max','h_count','h_head','pending_starts','last_starts',...arrays52];
+function sameRing(a,b){return ringKeys.every(k=>equal52(a[k],b[k]))}
+function encodeRing(data){
+  let bytes=new Uint8Array(960),v=new DataView(bytes.buffer);
+  for(let i=0;i<30;i++){
+    let j=i*32;
+    v.setUint32(j,data.h_t0[i],true);v.setUint32(j+4,data.h_dur[i],true);
+    ['h_fb','h_fa','h_hrs','h_peak'].forEach((k,n)=>v.setFloat32(j+8+n*4,data[k][i]??NaN,true));
+    v.setUint32(j+24,data.h_fix[i],true);
+    v.setUint8(j+28,data.h_src[i]);v.setUint8(j+29,data.h_end[i]);v.setUint8(j+30,data.h_miss[i])
+  }
+  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
+}
+async function commitRing(current,data){
+  if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Нужны прошивка 19.5.6 и актуальный лимит');
+  validBackup(data,true);
+  let token=current.snapshot,s=encodeRing(data);
+  async function sendPart(payload){
+    if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
+    await sendRaw('text/restore_global/command',payload);await sleep56(85)
+  }
+  for(let i=0;i<30;i+=3)await sendPart('R'+token+String(i).padStart(2,'0')+s.slice(i*64,(i+3)*64));
+  await sendPart('C'+token+[data.h_count,data.h_head,data.last_starts,data.pending_starts].join(','));
+  await sleep56(450);
+  let result=await snapshot();
+  if(!sameRing(result,data))throw Error('Нет подтверждения записи. Проверьте паузу, связь и перечитайте историю.');
+  return result
+}
+async function dumpRestore(data,restorePin){
   if(busyDump)return;
   busyDump=true;
   try{
     if(!boardOnline()||g('binary_sensor/running')==='ON')throw Error('Проверьте связь и остановку двигателя');
     validBackup(data,!!data.snapshot);
-    var tasks=[],keys=Object.keys(RESTORE_TYPES).concat(['hist_schema','last_starts','pending_starts'],arrays52,['h_head','h_count']).filter(k=>k in data);
-    var before=data.snapshot?await snapshot():null;
-    if(before&&!before.snapshot)throw Error('Для этой копии нужна прошивка 19.5.2');
-    for(var k of keys){
-      var v=data[k];
-      if(before&&equal52(v,before[k])&&k!=='pending_starts')continue;
-      if(GLOBAL_KEYS[k]){
-        if(Array.isArray(v)){
-          var pos=0;
-          while(pos<v.length){
-            var line=k+'='+pos+':',values=[];
-            while(pos<v.length&&(line+values.concat(String(v[pos])).join(',')).length<=246)values.push(String(v[pos++]));
-            if(!values.length)throw Error('Слишком большое поле '+k);
-            tasks.push(['text/restore_global/command',line+values.join(',')])
-          }
-        }else tasks.push(['text/restore_global/command',k+'='+v])
-      }else{
-        var dom=RESTORE_TYPES[k][0];tasks.push([dom+'/'+k+'/command',dom==='switch'?(v?'ON':'OFF'):String(v)])
+    let before=await snapshot();
+    if(!before.rates)throw Error('Нужна прошивка 19.5.6');
+    let keys=Object.keys(RESTORE_TYPES).filter(k=>k in data&&k!=='auto_schedule');
+    let scheduleChanged=keys.some(k=>k.startsWith('auto_schedule_')&&!equal52(before[k],data[k]));
+    let enable=data.auto_schedule??before.auto_schedule;
+    async function setting(k,v){
+      if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Нет подтверждения остановки');
+      if(k==='auto_schedule'){
+        let pin=restorePin;
+        if(!/^\d{4}$/.test(pin||''))throw Error('Нет состояния пароля');
+        await sendRaw('text/panel_pass/command','A'+(v?'1':'0')+pin);
+        await until56(()=>g('switch/auto_schedule')===(v?'ON':'OFF'));return
       }
+      let dom=RESTORE_TYPES[k][0];
+      await sendRaw(dom+'/'+k+'/command',dom==='switch'?(v?'ON':'OFF'):String(v));await sleep56(100)
     }
-    for(var i=0;i<tasks.length;i++){
-      if(!boardOnline()||g('binary_sensor/running')==='ON')throw Error('Связь или состояние двигателя изменились');
-      dumpLog('Восстановление… '+(i+1)+' из '+tasks.length);
-      await sendRaw(tasks[i][0],tasks[i][1]);await new Promise(r=>setTimeout(r,85))
+    if(before.auto_schedule&&(scheduleChanged||!enable)){
+      await setting('auto_schedule',false);
+      await until56(()=>g('switch/auto_schedule')==='OFF')
     }
-    if(before){
-      await new Promise(r=>setTimeout(r,650));
-      var read=await snapshot(),bad=keys.filter(k=>!equal52(data[k],read[k]));
-      if(bad.length)throw Error('Не подтверждены поля '+bad.slice(0,5).join(', '));
-      dumpLog('Восстановлено и проверено. Полей: '+keys.length)
-    }else dumpLog('Восстановлено по старому формату. Отправлено команд: '+tasks.length+'. Обратная сверка недоступна.')
+    for(let k of keys)if(!equal52(before[k],data[k]))await setting(k,data[k]);
+    if(data.rates&&!equal52(before.rates,data.rates))await setRates(data.rates);
+    let read=await snapshot();
+    if(keys.some(k=>!equal52(data[k],read[k]))||data.rates&&!equal52(data.rates,read.rates))throw Error('Плата не подтвердила параметры');
+    if(ringKeys.some(k=>k!=='history_max'&&k in data)){
+      let updated={...read};
+      for(let k of ringKeys)if(k in data)updated[k]=data[k];
+      if(data.h_t0&&!data.h_fix)updated.h_fix=Array(30).fill(0);
+      if(!sameRing(updated,read))await commitRing(read,updated)
+    }
+    if(enable&&!read.auto_schedule)await setting('auto_schedule',true);
+    if((await snapshot()).auto_schedule!==enable)throw Error('Расписание не подтверждено');
+    dumpLog('Восстановлено и проверено. Полей: '+keys.length)
+
   }catch(e){dumpLog('Восстановление прервано. '+e.message+'. Возможна частичная запись.',true)}finally{busyDump=false}
 }
 // Stored overlays use two 7-bit percentages and tenths of engine hours. Zero means absent.
@@ -1548,9 +1650,9 @@ function repairPlan(o){
   var runs=[],max=o.history_max,newFix=o.h_fix.slice(),stats=[0,0];
   for(let n=o.h_count;n>0;n--){
     let i=(o.h_head+max-n)%max;
-    runs.push({i:i,sec:o.h_dur[i],fb:o.h_fb[i],fa:o.h_fa[i],peak:o.h_peak[i],miss:o.h_miss[i],end:o.h_end[i],hrs:o.h_hrs[i],epoch:o.h_t0[i]})
+    runs.push({fix:o.h_fix[i],i:i,sec:o.h_dur[i],fb:o.h_fb[i],fa:o.h_fa[i],peak:o.h_peak[i],miss:o.h_miss[i],end:o.h_end[i],hrs:o.h_hrs[i],epoch:o.h_t0[i]})
   }
-  fuelReplay(runs,o.fuel_sensor_error);
+  fuelReplay(runs,o.fuel_sensor_error,o.rates,o.fuel_tank_l);
   function valid(v){return Number.isFinite(v)&&v>=0&&v<=100}
   runs.forEach(function(r,n){
     var a=runs[n-1],b=runs[n+1],before=null,after=null,hours=null;
@@ -1558,13 +1660,18 @@ function repairPlan(o){
     var next=b&&b.miss===0&&r.epoch&&b.epoch>=r.epoch+r.sec;
     if(!valid(r.fb)&&linked&&valid(r.est.before)&&valid(a.fa))before=r.est.before;
     if(!valid(r.fa)&&r.end!==2&&r.miss===0){
-      if(r.est.samples&&valid(r.est.after)&&r.sec>0&&r.sec<=604800&&(valid(r.fb)||before!==null))after=r.est.after;
+      if(r.est.model&&valid(r.est.after)&&r.sec>0&&r.sec<=604800&&(valid(r.fb)||before!==null))after=r.est.after;
       else if(next&&valid(b.fb)&&valid(r.fb)&&b.fb<=r.fb&&r.fb-b.fb<=Math.max(2,r.sec/3600*12))after=b.fb;
     }
     if(r.hrs===null&&linked&&next&&Number.isFinite(a.hrs)&&a.hrs>=0&&b.hrs===a.hrs&&a.hrs<26214)hours=a.hrs;
     function pack(x){return x===null?0:Math.round(x)+1}
     var v=(pack(before)+(pack(after)<<7)+(pack(hours===null?null:hours*10)<<14))>>>0;
-    if(v!==newFix[r.i]){stats[0]++;stats[1]+=Number(before!==null)+Number(after!==null)+Number(hours!==null)}
+    let prev=fixes(r.fix);
+    if(before===null && prev.fb!==null)v+=pack(prev.fb);
+    if(after===null && prev.fa!==null)v+=pack(prev.fa)<<7;
+    if(hours===null && prev.hrs!==null)v+=(pack(prev.hrs*10)<<14)>>>0;
+    v=v>>>0;
+    if(v!==newFix[r.i]||prev.fb!==null&&!valid(r.fb)||prev.fa!==null&&!valid(r.fa)||prev.hrs!==null&&r.hrs===null){stats[0]++;stats[1]+=Number(before!==null)+Number(after!==null)+Number(hours!==null)}
     newFix[r.i]=v
   });
   return {values:newFix,rows:stats[0],fields:stats[1]}
@@ -1583,20 +1690,23 @@ async function autoRepair(){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Нужны связь и остановленный двигатель');
     msg('Получение данных платы…');
     var o=await snapshot();
-    if(!o.snapshot)throw Error('Нужна прошивка 19.5.2');
+    if(!o.snapshot||!o.rates)throw Error('Нужна прошивка 19.5.6');
     var file=backupLocal(o),plan=repairPlan(o);
     if(!plan.rows){msg('Копия создана. Нет изменений с достаточными данными.');return}
     msg('Резервная копия создана. Изменения ожидают подтверждения.');
-    ask('Проверить и применить?','Проверьте скачивание '+file+'. Изменится записей: '+plan.rows+'. Оценок: '+plan.fields+'. Исходные замеры сохранятся.',async function(){
+    ask('Проверить и применить?','Проверьте скачивание '+file+'. Изменится записей: '+plan.rows+'. Оценок: '+plan.fields+'. Пропуски будут заполнены в самих записях. Исходные данные останутся в копии.',async function(){
       if(busyDump)return;busyDump=true;
       try{
         var latest=await snapshot();
         if(g('binary_sensor/running')!=='OFF'||!latest.snapshot||Object.keys(o).some(k=>k!=='snapshot'&&!equal52(o[k],latest[k])))throw Error('Данные изменились. Начните заново');
         msg('Запись и сверка…');
-        await sendRaw('text/restore_global/command','fix='+latest.snapshot+plan.values.map(v=>v.toString(16).padStart(8,'0')).join(''));
-        await new Promise(r=>setTimeout(r,750));var result=await snapshot();
-        if(!equal52(plan.values,result.h_fix))throw Error('Плата не подтвердила запись. Проверьте паузу после остановки');
-        msg('Проверено. Обновлено записей: '+plan.rows+'. Замеры сохранены.')
+        let data=JSON.parse(JSON.stringify(latest));data.h_fix=plan.values;
+        data.h_fix.forEach((v,i)=>{
+          let f=fixes(v);
+          for(let k of ['fb','fa','hrs'])if(f[k]!==null&&data['h_'+k][i]===null)data['h_'+k][i]=f[k]
+        });
+        await commitRing(latest,data);
+        msg('Проверено. Обновлено записей: '+plan.rows)
       }catch(e){msg(e.message)}finally{busyDump=false}
     })
   }catch(e){msg('Без записи. '+e.message)}finally{busyDump=false}
@@ -1618,20 +1728,21 @@ function dtlFromEpoch(s){if(!s)return '';var d=new Date(s*1000);if(isNaN(d))retu
 function dtlToEpoch(str){if(!str)return 0;var d=new Date(str);return isNaN(d)?0:Math.floor(d.getTime()/1000)}
 /* V16.1: дата для компактной строки — YYYY-MM-DD HH:MM (без секунд, как в блоке истории на главной). */
 function fmtHDate(s){if(!s)return '—';var d=new Date(s*1000);if(isNaN(d))return '—';var p=function(x){return('0'+x).slice(-2)};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
-function openHistEditor(){
-  if(!ready()){toast('Нет связи');return}
-  if(!boardOnline()){toast('Плата не на связи');return}
-  $('histEdit').classList.add('show');
-  var status=$('histEditStatus');status.style.color='#9aa7ae';status.textContent='Запрашиваем дамп у платы…';
-  $('histEditRows').innerHTML='';
-  HIST_RECS=[];
-  V['text_sensor/data_dump']=null;V['sensor/data_dump']=null;
-  sendRaw('button/dump_refresh/command','PRESS');
-  var n=0,iv=setInterval(function(){
-    var d=gTxt('data_dump');
-    if(d){clearInterval(iv);var obj;try{obj=JSON.parse(d)}catch(e){status.style.color='#ffb020';status.textContent='Дамп повреждён: '+e.message;return}histEditRender(obj,status)}
-    else if(++n>60){clearInterval(iv);status.style.color='#ffb020';status.textContent='Плата не ответила за 9 с. Проверьте связь и попробуйте ещё раз.'}
-  },150);
+var editBase=null,editEpoch=0,newRow=false;
+function editLock(locked){
+  $('histEditSave').disabled=$('histEditAdd').disabled=locked;
+  $('histEditRows').inert=locked
+}
+async function openHistEditor(){
+  if(!ready()||busyDump)return;
+  newRow=false;let epoch=++editEpoch,status=$('histEditStatus');
+  $('histEdit').classList.add('show');editLock(true);
+  status.textContent='Чтение истории…';$('histEditRows').textContent='';editBase=null;HIST_RECS=[];
+  try{
+    let obj=await snapshot();if(editEpoch!==epoch)return;
+    if(!obj.rates||!obj.snapshot)throw Error('Нужна прошивка 19.5.6');
+    validBackup(obj,true);histEditRender(obj,status);editBase=obj;editLock(false)
+  }catch(e){if(epoch===editEpoch)status.textContent=e.message}
 }
 DLGS.openHistEditor=openHistEditor;
 DLGS.repair=autoRepair;
@@ -1668,7 +1779,7 @@ function histEditRow(rec,idx){
   tags.appendChild(ed);tags.appendChild(del);
   a.appendChild(left);a.appendChild(tags);row.appendChild(a);
   var fuel=(rec.fb==null?'—':rec.fb)+'→'+(rec.fa==null?'—':rec.fa)+' %';
-  row.appendChild(el('div','dim','топливо '+fuel+' · пик '+(rec.peak||0)+' % · моточасы '+(+rec.hrs||0).toFixed(1)));
+  row.appendChild(el('div','dim','топливо '+fuel+' · пик '+(rec.peak??'—')+' % · моточасы '+(rec.hrs==null?'—':Number(rec.hrs).toFixed(1))));
   return row;
 }
 function histEditDraw(status,M){
@@ -1714,43 +1825,54 @@ function histRecOk(){
   if(HIST_REC_IDX<0)return;
   var rec={};
   $('histRecFields').querySelectorAll('[data-f]').forEach(function(inp){rec[inp.dataset.f]=inp.value});
+  let old=HIST_RECS[HIST_REC_IDX];
+  if(!old||Array.from($('histRecFields').querySelectorAll('input')).some(v=>!v.checkValidity())||!rec.dur||Number(rec.dur)>71582788||Number(rec.peak)>65535||Number(rec.hrs)>1e9||dtlToEpoch(rec.t0)<0||dtlToEpoch(rec.t0)>4294967295){
+    toast('Проверьте дату, длительность и диапазоны значений');return
+  }
   HIST_RECS[HIST_REC_IDX]={miss:HIST_RECS[HIST_REC_IDX].miss,seconds:HIST_RECS[HIST_REC_IDX].seconds,t0:dtlToEpoch(rec.t0),dur:parseFloat(rec.dur)||0,fb:rec.fb===''?null:(parseFloat(rec.fb)||0),fa:rec.fa===''?null:(parseFloat(rec.fa)||0),hrs:rec.hrs===''?null:(parseFloat(rec.hrs)||0),peak:rec.peak===''?null:(parseFloat(rec.peak)||0),src:parseInt(rec.src,10)||0,end:parseInt(rec.end,10)||0};
+  let changed=HIST_RECS[HIST_REC_IDX],fix=old.fix||0;
+  if(changed.fb!==old.fb)fix&=~127;
+  if(changed.fa!==old.fa)fix&=~(127<<7);
+  if(changed.hrs!==old.hrs)fix&=16383;
+  changed.fix=fix>>>0;
+  if(dtlFromEpoch(old.t0)===rec.t0)changed.t0=old.t0;
+  newRow=false;HIST_RECS.sort((a,b)=>b.t0-a.t0);
   $('histRecEdit').classList.remove('show');
   HIST_REC_IDX=-1;
   histEditDraw($('histEditStatus'));
 }
 function histEditCollect(){return HIST_RECS.slice()}
-function histEditSave(){
+async function histEditSave(){
+  if(!editBase||busyDump||newRow||!ready())return;
   var recs=histEditCollect();var M=$('histEditStatus')._M||20;if(M<10)M=20;if(M>30)M=30;
   if(recs.length>M){toast('Слишком много записей (max '+M+')');return}
   var status=$('histEditStatus');status.style.color='#9aa7ae';status.textContent='Сохранение…';
-  var oldest=recs.slice().reverse();
+  var oldest=recs.slice().sort((a,b)=>b.t0-a.t0).reverse();
   var keys=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss','h_fix'];
   var A={};keys.forEach(function(k){A[k]=[]});
-  for(var i=0;i<M;i++){var r=oldest[i];
+  for(var i=0;i<30;i++){var r=oldest[i];
     A.h_t0[i]=r?r.t0:0;A.h_dur[i]=r?(Math.round(r.seconds/60)===r.dur?r.seconds:Math.round(r.dur*60)):0;A.h_fb[i]=r?r.fb:0;A.h_fa[i]=r?r.fa:0;A.h_hrs[i]=r?r.hrs:0;A.h_peak[i]=r?r.peak:0;A.h_src[i]=r?r.src:0;A.h_end[i]=r?r.end:0;A.h_fix[i]=r&&r.fix||0;A.h_miss[i]=r?(r.miss==null?255:r.miss):0;
   }
-  var tasks=[{sub:'text/restore_global/command',payload:'h_count='+recs.length},{sub:'text/restore_global/command',payload:'h_head='+(recs.length%M)}];
-  keys.forEach(function(k){var arr=A[k],i0=0;
-    while(i0<arr.length){var s='',j=i0;while(j<arr.length&&(s+(j>i0?',':'')+arr[j]).length<=240){s+=(j>i0?',':'')+arr[j];j++}if(j==i0){s=String(arr[i0]);j=i0+1}tasks.push({sub:'text/restore_global/command',payload:k+'='+i0+':'+s});i0=j}
-  });
-  var i=0;
-  (function next(){if(i>=tasks.length){status.textContent='Сохранено: '+recs.length+' записей. Плата обновляет историю…';setTimeout(function(){$('histEdit').classList.remove('show')},1000);return}
-    var t=tasks[i];status.textContent='Сохранение… '+(i+1)+' из '+tasks.length;i++;
-    sendRaw(t.sub,t.payload).then(function(){setTimeout(next,40)},function(e){status.style.color='#ffb020';status.textContent='Ошибка: '+(e&&e.message?e.message:'нет связи');setTimeout(next,40)});
-  })();
+  busyDump=true;editLock(true);$('histEditClose').disabled=true;
+  try{
+    let latest=await snapshot();
+    if(!sameRing(latest,editBase))throw Error('Данные изменились. Откройте редактор заново.');
+    await commitRing(latest,{...latest,...A,h_count:recs.length,h_head:recs.length%M});
+    status.textContent='Сохранено и проверено';toast(status.textContent);$('histEdit').classList.remove('show');editBase=null
+  }catch(e){status.textContent='Ошибка. '+e.message;toast(status.textContent)}
+  finally{busyDump=false;editLock(false);$('histEditClose').disabled=false}
 }
 $('histEditAdd').onclick=function(){
   var M=$('histEditStatus')._M||20;
   if(HIST_RECS.length>=M){toast('Максимум '+M+' записей');return}
-  HIST_RECS.push({t0:Math.floor(Date.now()/1000),dur:0,fb:0,fa:0,hrs:0,peak:0,src:0,end:0});
+  if(!editBase)return;newRow=true;HIST_RECS.push({t0:Math.floor(Date.now()/1000),dur:0,fb:null,fa:null,hrs:null,peak:null,miss:255,src:0,end:0});
   histEditDraw($('histEditStatus'),M);
   histRecOpen(HIST_RECS.length-1);   /* V16.1: новая запись сразу открывается в popup для ввода полей */
 };
 $('histEditSave').onclick=histEditSave;
-$('histEditClose').onclick=function(){$('histEdit').classList.remove('show')};
+$('histEditClose').onclick=function(){editEpoch++;editBase=null;$('histEdit').classList.remove('show')};
 $('histRecOk').onclick=histRecOk;
-$('histRecCancel').onclick=function(){$('histRecEdit').classList.remove('show');HIST_REC_IDX=-1};
+$('histRecCancel').onclick=function(){if(newRow){HIST_RECS.pop();newRow=false;histEditDraw($('histEditStatus'))}$('histRecEdit').classList.remove('show');HIST_REC_IDX=-1};
 /* ---------- лог действий платы: окно, буфер, скачивание ---------- */
 var BLOG={buf:[],prev:{},conn:''};
 function blogLoad(){
@@ -1795,36 +1917,43 @@ blogLoad();
 /* V15.9 (п.2, добавлено в панель V15.10): журнал событий платы — выгрузка из RAM ring-буфера.
    Кнопка Log refresh на плате собирает log_ring[200] в строку и публикует в text_sensor/board_event_log.
    Панель запрашивает кнопку, ждёт ответ, показывает в окне и/или сохраняет в .log. */
-function boardLogFetch(done,save){
-  if(!ready()){toast('Нет связи');return}
-  if(!boardOnline()){toast('Плата не на связи');return}
-  $('boardLogHint').textContent='Запрашиваем журнал у платы…';
-  V['text_sensor/board_event_log']=null;V['sensor/board_event_log']=null;
-  sendRaw('button/log_refresh/command','PRESS');
-  var n=0,iv=setInterval(function(){
-    var d=gTxt('board_event_log');
-    if(d!==null&&d!==undefined){clearInterval(iv);
-      $('boardEventLog').textContent=d||'(журнал пуст)';
-      $('boardLogHint').textContent='';
-      if(save){
-        var dt=new Date(),z=function(x){return('0'+x).slice(-2)};
-        var nm='genset-board-'+dt.getFullYear()+z(dt.getMonth()+1)+z(dt.getDate())+'-'+z(dt.getHours())+z(dt.getMinutes())+z(dt.getSeconds())+'.log';
-        var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'text/plain;charset=utf-8'}));a.download=nm;
-        document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},3000);
-        toast('Журнал сохранён: '+nm);
-      }
-      if(done)done(d);
-    }else if(++n>60){clearInterval(iv);$('boardLogHint').textContent='Плата не ответила за 9 с. Попробуйте ещё раз.';toast('Плата не ответила за 9 с')}
-  },150);
+var logBusy=false;
+async function boardLogFetch(done,save,clear=false){
+  if(logBusy||!ready())return;
+  logBusy=true;let hint=$('boardLogHint');
+  try{
+    if(clear){
+      V['text_sensor/board_event_log']=V['sensor/board_event_log']=null;
+      await sendRaw('button/log_clear/command','PRESS');
+      await until56(()=>/^clear/.test(gTxt('board_event_log')||''));if(gTxt('board_event_log')==='clear-error')throw Error('Ошибка очистки журнала');
+    }
+    let text='',offset=0,count=0,seq=0;
+    do{
+      hint.textContent='Чтение журнала… '+offset;
+      let ticket=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
+      await sendRaw('text/restore_global/command','log:'+ticket+':'+seq+':'+offset);
+      await until56(()=>String(gTxt('board_event_log')||'').startsWith(ticket+'|'));
+      let response=gTxt('board_event_log').slice(9);
+      let m=/^(\d+)\|(\d+)\|(\d+)\|([\s\S]*)$/.exec(response);
+      if(!m)throw Error(({ram:'Недостаточно памяти',changed:'Журнал изменился. Обновите ещё раз.',read:'Не удалось прочитать запись'})[response]||'Ошибка ответа');
+      if(+m[3]!==offset||+m[2]>32||offset&&(+m[1]!==seq||+m[2]!==count))throw Error('Журнал изменился');
+      seq=+m[1];count=+m[2];
+      if((m[4].match(/\n/g)||[]).length!==Math.min(2,count-offset))throw Error('Неполная страница');
+      text+=m[4];offset+=2
+    }while(offset<count);
+    $('boardEventLog').textContent=text||'(журнал пуст)';
+    hint.textContent='Записей в журнале — '+count+' из 32';
+    if(save){
+      let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+      a.download='genset-board-'+Date.now()+'.log';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)
+    }
+    if(done)done(text)
+  }catch(e){hint.textContent='Ошибка. '+e.message;toast(hint.textContent)}
+  finally{logBusy=false}
 }
-$('boardLogDl').onclick=function(){boardLogFetch(null,true)};
-$('boardLogRefresh').onclick=function(){boardLogFetch(null,false)};
-$('boardLogClr').onclick=function(){
-  if(!ready()){toast('Нет связи');return}
-  ask('Очистить журнал на плате?','Записи во flash будут удалены безвозвратно (на самой плате).',function(){
-    sendRaw('button/log_clear/command','PRESS');$('boardEventLog').textContent='(журнал очищен)';toast('Журнал очищен')
-  })
-};
+$('boardLogDl').onclick=()=>boardLogFetch(null,true);
+$('boardLogRefresh').onclick=()=>boardLogFetch(null,false);
+$('boardLogClr').onclick=()=>ask('Очистить журнал на плате?','Старые события будут удалены.',()=>boardLogFetch(null,false,true));
 /* V16.5: кнопка «Перезагрузка платы» — publish в button/restart_board/command (кнопка name "Restart board").
    V18.2: после отправки — оверлей «плата перезагружается» до возвращения платы на связь
    (boardOnline() + boardAlive(): статус online и свежий heartbeat/события SSE) или 90 с. */
@@ -1937,7 +2066,7 @@ function pinCheck(){
   var now=Date.now();
   if(now<pinLock){$('pinErr').textContent='Слишком много попыток. Подождите '+Math.ceil((pinLock-now)/1000)+' с.';$('pinIn').value='';return}
   var v=$('pinIn').value;$('pinIn').value='';
-  if(String(hh('gw-lock:'+v))===passH()){pinFail=0;var f=pinNext;pinClose();if(f)f()}
+  if(String(hh('gw-lock:'+v))===passH()){pinFail=0;var f=pinNext;pinClose();if(f)f(v)}
   else{pinFail++;if(pinFail>=5){pinLock=Date.now()+30000;pinFail=0;$('pinErr').textContent='Неверно. Ввод заблокирован на 30 с.'}else $('pinErr').textContent='Неверный пароль'}
 }
 /* ---------- V19.3.0 (п.5/п.6): раздел «Интерфейс» — смена пароля и сброс ---------- */
@@ -2003,9 +2132,10 @@ $('pinIn').addEventListener('keydown',function(e){if(e.key==='Enter')pinCheck()}
 /* ---------- настройки платы и подключения ---------- */
 var SETUP=[
  {sec:'Параметры генератора',rows:[
+  {t:'rates',lb:'Номинальный расход топлива при нагрузке, л/ч'},
   {t:'sw',k:'smart_fuel',lb:'Умный фильтр уровня топлива',hint:'Расчёт в истории и статистике. Измерения остаются видны. Для оценки используются длительность и пик нагрузки. Защита не меняется.'},
   {t:'num',k:'fuel_tank_l',lb:'Объём бака, л',min:1,max:1000,step:1,hint:'Объём бака в литрах (по умолчанию 232). По нему считаются остаток в литрах и средний расход в л/ч.'},
-  {t:'num',k:'fuel_sensor_error',lb:'Погрешность датчика топлива, %',min:0,max:20,step:1,hint:'Показания датчика уровня топлива могут расходиться на эту величину даже в покое, без пусков и заправок (по умолчанию 5 %). Расход считается только по записям, где уровень упал больше чем на эту величину; меньшие изменения трактуются как шум.'}]},
+  {t:'num',k:'fuel_sensor_error',lb:'Погрешность датчика топлива, %',min:0,max:20,step:1,hint:'Показания датчика уровня топлива могут расходиться на эту величину даже в покое, без пусков и заправок (по умолчанию 5 %). Фильтр учитывает допуск при оценке уровня. Средний расход считается по измерениям за запуски от 15 минут.'}]},
  {sec:'Настройки платы',rows:[
   {t:'sub',name:'Подключение к сети (Ethernet/Wi-Fi)',rows:[
    {t:'sel',k:'net_priority',lb:'Приоритет канала',opts:[['ethernet','Ethernet сначала'],['wifi','Wi-Fi сначала']],hint:'Wi-Fi сначала: плата держится за Wi-Fi, даже если через него нет интернета (для локального управления рядом с боксом). Ethernet сначала: основной канал — кабель, Wi-Fi — резерв при потере связи с брокером.'},
@@ -2024,8 +2154,9 @@ var SETUP=[
      интервалов (i1/i2) в интерфейсе больше нет — их ведёт панель по заполненности времён,
      на плате семантика switch+_on/_off не менялась. Время хранится минутами от полуночи. */
   {t:'sub',name:'AUTO по расписанию',rows:[
-   {t:'sw',k:'auto_schedule',lb:'Включить Auto по расписанию',hint:'Функция (п.1 V19.3.0): в интервалы, заданные в спойлерах дней ниже, плата сама включает зажигание (если выключено и не в «Сервисе»), включает режим Auto контроллера, а после времени отключения держит «удержание» (настройка ниже), затем отправляет Stop и выключает зажигание, если включала его сама. В окне расписания не срабатывают «Stop после остановки двигателя» и автоотключение зажигания по бездействию — окно закрывает само расписание. Если выключить зажигание вручную в окне — расписание отступает до его конца. Время должно быть известно плате (NTP или контроллер). По умолчанию выключено.'},
-   {t:'num',k:'auto_schedule_hold_min',lb:'Удерживать Auto после времени отключения, мин',min:0,max:120,step:1,hint:'Сколько минут после наступления времени отключения продолжать держать окно Auto (зажигание и «имитацию» режима), чтобы двигатель доостановился штатно и другие функции прошивки («Stop после остановки двигателя», отключение по бездействию) не перехватили управление раньше времени. 0–120, по умолчанию 5. Во время удержания сноска на главной показывает «завершение — удержание Auto».'},
+   {t:'sw',k:'auto_schedule',lb:'Включить Auto по расписанию',hint:'В начале интервала плата запрашивает AUTO. После интервала работающий генератор продолжит работу до самостоятельной остановки.'},
+   {t:'sw',k:'auto_schedule_hide',lb:'Скрывать тумблер AUTO по расписанию',hint:'Скрывает переключатель на главной странице. Расписание продолжает действовать.'},
+   {t:'num',k:'auto_schedule_hold_min',lb:'Удерживать Auto после времени отключения, мин',min:0,max:120,step:1,hint:'После паузы возобновляется штатная логика бездействия. Закрытие окна не отправляет Stop.'},
    {t:'sw',k:'auto_schedule_note',lb:'Отображать сноску состояния',hint:'Под блоком кнопок управления (в блоке сносок с Remote и Подогревом) появляется строка «Auto по расписанию: активно (в окне расписания) / завершение — удержание Auto / ожидание окна». Показывается, только пока включён «Включить Auto по расписанию». Состояние окна публикует плата (text_sensor auto_schedule_state). Включена по умолчанию.'},
    {t:'sub',name:'Понедельник',sw_k:'auto_schedule_mon',rows:[
     {t:'sched',k:'auto_schedule_mon',dn:'Понедельник',hint:'Два интервала в строках «Вкл ЧЧ:ММ — Откл ЧЧ:ММ» и кнопка «Задать» на весь день. Интервал включён, если оба его времени заполнены, выключен — если оба очищены: тумблеров у интервалов больше нет (V19.3.5), при «Задать» панель сама включает/выключает интервал на плате. Включение позже отключения — интервал через полночь. Строки выключенных интервалов приглушены и показывают пустые поля.'}]},
@@ -2043,7 +2174,7 @@ var SETUP=[
     {t:'sched',k:'auto_schedule_sun',dn:'Воскресенье',hint:'Два интервала в строках «Вкл ЧЧ:ММ — Откл ЧЧ:ММ» и кнопка «Задать» на весь день. Интервал включён, если оба его времени заполнены, выключен — если оба очищены: тумблеров у интервалов больше нет (V19.3.5), при «Задать» панель сама включает/выключает интервал на плате. Включение позже отключения — интервал через полночь. Строки выключенных интервалов приглушены и показывают пустые поля.'}]},
   ]},   /* V19.3.0: закрытие rows+объекта «AUTO по расписанию» (V19.3.1, п.1: перенесён в начало «Контроллера») */
    {t:'sw',k:'show_controller_state',lb:'Показывать состояние контроллера',hint:'V19.0.0 (п.1): строка «Состояние контроллера: …» под кнопками управления на главной странице (в блоке с «Порядком запуска и остановки»). Включена по умолчанию; выключение прячет строку с главной страницы — состояние контроллера остаётся в «Сервисе» (Статус) и на брокере (text_sensor/status).'},
-   {t:'sw',k:'stop_after_engine_stop',lb:'Stop после остановки двигателя',hint:'Как бы двигатель ни заглох — Stop, автостоп в Auto, авария, — через 2 с плата жмёт катушку Stop: контроллер в Stop.'},
+   {t:'sw',k:'stop_after_engine_stop',lb:'Stop после остановки двигателя',hint:'Только после подтверждённой остановки в AUTO вне окна расписания и удержания.'},
    {t:'sw',k:'manual_on_start',lb:'Включать Manual при команде Start',hint:'Start из режима Stop контроллер не принимает: плата запросит Manual и отправит Start только после подтверждения режима и повторной проверки готовности.'}]},
   /* V19.3.0 (п.3): автоотключение по бездействию не срабатывает в окне Auto по расписанию. */
   /* V18.1: раздел «Управление Зажиганием» — защита АКБ от забытого зажигания. ignition_idle_min
@@ -2094,7 +2225,7 @@ var SETUP=[
     {t:'num',k:'poll_4_from',lb:'С часа',min:0,max:23,step:1},
     {t:'num',k:'poll_4_to',lb:'До часа',min:1,max:24,step:1,hint:'Окно по времени платы. Одинаковые значения означают круглосуточно.'}]}]},
   {t:'sub',name:'История запусков',rows:[
-   {t:'num',k:'history_max',lb:'Записей в истории запусков',min:10,max:30,step:1,hint:'Сколько последних запусков хранить на плате (10–30, по умолчанию 20). При уменьшении значения старые записи сверх нового лимита остаются в памяти до перезаписи кольцом, но не показываются. Больше 30 плата не хранит — массивы рассчитаны на 30.'},
+   {t:'num',k:'history_max',lb:'Записей в истории запусков',min:10,max:30,step:1,hint:'При уменьшении остаются последние записи. Сначала скачайте копию.'},
    {t:'btnAsk',k:'clear_history',lb:'Очистить историю запусков',cmd:'button/clear_history/command',ask:'Все записи запусков будут удалены из памяти платы.',ok:'История очищена',hint:'Удаляет записи истории на плате. Моточасы, аварии и средняя длительность обновятся после ответа платы.'},
    {t:'btnDlg',lb:'Автоматический рефакторинг записей',fn:'repair'},
    {t:'btnDlg',lb:'Скачать копию до исправления',fn:'lastRepair'},
@@ -2165,6 +2296,7 @@ function buildRows(rows,det){
         if(!ready())return;
         if(r.en&&!r.en()){toast(r.enMsg||'Настройка сейчас недоступна');return}
         /* V18.3: тумблер настроек с подтверждением платой (sendSw) вместо «выстрелил и забыл». */
+        if(r.k==='auto_schedule')return scheduleToggle();
         var on=g('switch/'+r.k)==='ON',want=on?'OFF':'ON';
         sendSw(r.k,want,'«'+r.lb+'»: '+(on?'выключено':'включено'))};
       row.appendChild(b);setSw.push({k:r.k,b:b,en:r.en});
@@ -2288,6 +2420,23 @@ function buildRows(rows,det){
         row.style.display='block';
         var st=el('div','unit','Сохраняет копию и заполняет только обоснованные пропуски.');st.id='repairStatus';st.setAttribute('role','status');row.appendChild(st)
       }
+    }else if(r.t==='rates'){
+      row.id='rateBox';row.style.display='block';
+      ['0–25%','26–50%','51–75%','76–100%'].forEach(label=>{
+        let wrap=el('label','sw',label),v=el('input','in');
+        v.type='number';v.inputMode='decimal';v.step='0.01';v.min='0';v.max='655.35';v.placeholder='л/ч';v.style.width='110px';
+        v.setAttribute('aria-label',label+' л/ч');v.oninput=()=>row.dataset.dirty='1';wrap.appendChild(v);row.appendChild(wrap)
+      });
+      let apply=el('button','sbtn','Задать'),hint=el('div','unit','Пустое поле отключает номинал диапазона.');
+      row.appendChild(apply);row.appendChild(hint);
+      apply.onclick=async()=>{
+        if(!ready())return;
+        let inputs=Array.from(row.querySelectorAll('input'));
+        if(inputs.some(v=>!v.checkValidity())){hint.textContent='Допустимо от 0 до 655,35 л/ч';return}
+        apply.disabled=true;
+        try{await setRates(inputs.map(v=>Math.round(Number(v.value)*100)));delete row.dataset.dirty;hint.textContent='Сохранено на плате'}
+        catch(e){hint.textContent=e.message}finally{apply.disabled=false}
+      };syncRates();
     }else if(r.t==='dt'){
       /* V17.2 (п.2): выбор даты и времени нативными полями календаря/часов (datetime-local) —
          руками набирать не нужно. Значение «ГГГГ-ММ-ДДTHH:MM:SS» переводится в
@@ -2487,7 +2636,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5.2').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5.6').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
