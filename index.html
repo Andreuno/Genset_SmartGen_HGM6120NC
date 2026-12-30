@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5.9">
+<link rel="manifest" href="manifest.webmanifest?v=19.5.10">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -342,9 +342,24 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5.9</div>
+<div class="uiVer">Версия интерфейса — 19.5.10</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
+<div class="sheet" id="mqOverlay" role="dialog" aria-modal="true" aria-labelledby="mqTitle" style="z-index:12">
+ <div class="box">
+  <h3 id="mqTitle">Обновление прошивки</h3>
+  <div class="unit">MQTT · <span id="mqVersion"></span></div>
+  <div class="row" style="margin:18px 0 8px;align-items:center;justify-content:space-between"><b id="mqStage" role="status"></b><b id="mqPct" style="font-size:22px;color:#8ff0be"></b></div>
+  <div class="bar" id="mqProgress" role="progressbar" aria-label="Записано на плату" aria-valuemin="0" aria-valuemax="100"><i id="mqFill" style="background:#8ff0be;width:0"></i></div>
+  <div class="hist" style="margin:16px 0">
+   <div class="hrow"><div class="a"><span class="unit">Записано</span><b id="mqBytes"></b></div></div>
+   <div class="hrow"><div class="a"><span class="unit">Средняя скорость</span><b id="mqRate"></b></div></div>
+   <div class="hrow"><div class="a"><span class="unit">До конца передачи</span><b id="mqEta"></b></div></div>
+   <div class="hrow"><div class="a"><span class="unit">Повторных отправок</span><b id="mqRetries"></b></div></div>
+  </div>
+  <p id="mqHint"></p><div class="row"><button id="mqCancel">Отменить</button></div>
+ </div>
+</div>
 <div id="busyOv"><div class="card"><div class="spin"></div><div id="busyTxt"></div><div id="busySub"></div><div id="busyHint">команда выполняется — касание фона скроет окно</div></div></div>
 
 <div class="sheet" id="cfg"><div class="box">
@@ -376,9 +391,10 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
     <div class="unit" style="margin-top:8px">Статус последнего обновления</div>
     <div id="otaStatus" style="font-size:13px;margin-top:2px;word-break:break-word">—</div>
     <div class="unit" style="margin-top:8px">Обновить прошивку можно на странице платы <a href="http://genset.local/" target="_blank" rel="noopener" style="color:#ffd27a">http://genset.local/</a> (в локальной сети): ⚙, блок «Прошивка платы».</div>
-    <!-- V15.9 (п.22, добавлено в панель V15.10): cloud OTA по MQTT — обновление прошивки без поездки к плате.
-         Плата проверяет preconditions (двигатель остановлен, MQTT жив, батарея ≥11 В, URL HTTPS) и скачивает прошивку. -->
-    <div class="unit" style="margin-top:12px;padding-top:10px;border-top:1px solid #2a3138">Обновление по интернету (cloud OTA)</div>
+    <div class="row" style="margin-top:12px"><button class="go" id="mqGo">Выбрать прошивку</button></div>
+    <input type="file" id="mqFile" accept=".bin" hidden>
+    <div class="unit" id="mqNote" role="status" style="margin:7px 0">Через MQTT · приватный файл .ota.bin · плата 19.5.10 и новее</div>
+    <div class="unit" style="margin-top:12px;padding-top:10px;border-top:1px solid #2a3138">Резервное обновление по ссылке</div>
     <div class="unit" style="margin-top:6px">Нужна плата V19.5.2+. Переведите контроллер в Stop. Вставьте временную закрытую HTTPS-ссылку на .ota.bin. Не публикуйте рабочую прошивку в открытом доступе.</div>
     <input class="in" id="otaUrlInp" inputmode="url" autocomplete="off" placeholder="https://…/firmware.ota.bin" style="margin-top:8px">
     <input class="in" id="otaMd5Inp" autocomplete="off" placeholder="MD5 прошивки (32 hex) — необязательно" style="margin-top:6px" maxlength="64">
@@ -617,9 +633,9 @@ function handle(first,body){
       /* V19.3.3 (п.1): +text/+/state — text-сущности (panel_pass, time_manual, restore_global) раньше
          НЕ подписывались: пароль платы и эхо смены не доходили до панели (мок-брокер сюиты доставлял
          всё без проверки подписок — тесты были зелёными, на реальном брокере пароль «не работал»). */
-      var p=cfg.prefix,f=[p+'/sensor/+/state',p+'/binary_sensor/+/state',p+'/text_sensor/+/state',p+'/text/+/state',p+'/switch/+/state',p+'/number/+/state',p+'/select/+/state',p+'/status'];
+      var p=cfg.prefix,f=[p+'/sensor/+/state',p+'/binary_sensor/+/state',p+'/text_sensor/+/state',p+'/text/+/state',p+'/switch/+/state',p+'/number/+/state',p+'/select/+/state',p+'/status',p+'/ota/ack'];
       var parts=[new Uint8Array([C.pid>>8,C.pid&255])];C.pid=C.pid%65535+1;
-      f.forEach(function(t){parts.push(str(t));parts.push(new Uint8Array([0]))});
+      f.forEach(function(t){parts.push(str(t));parts.push(new Uint8Array([t===p+'/ota/ack'?1:0]))});
       mqttSend(pkt(0x82,cat(parts)));
       C.ping=setInterval(function(){
         if(Date.now()-C.lastRx>50000){try{C.ws.close()}catch(e){}return}
@@ -664,7 +680,7 @@ function mqttPublishQos1(topic,payload,cb_ok,cb_fail){
   /* V15.9 (п.12): MQTT PUBLISH QoS 1: fixed=0x32, body = topic_len(2)+topic+packet_id(2)+payload.
      Порядок важен: topic ПЕРЕД packet_id (спецификация MQTT 3.1.1). Раньше packet_id шёл первым —
      брокер парсил topic_len из packet_id, получал мусор. */
-  var msg=pkt(0x32,cat([str(topic),new Uint8Array([pid>>8,pid&255]),enc.encode(payload)]));
+  var msg=pkt(0x32,cat([str(topic),new Uint8Array([pid>>8,pid&255]),payload instanceof Uint8Array?payload:enc.encode(payload)]));
   C.pending[pid]={ts:Date.now(),cb_ok:cb_ok,cb_fail:cb_fail};
   try{C.ws.send(msg)}catch(e){delete C.pending[pid];if(cb_fail)cb_fail(e);return 0}
   return pid;
@@ -705,6 +721,7 @@ var DBG={mMsgs:0};
    показываем toast «выполнено». В LOCAL sendTrackedLocal добавляет записи в TRACKED, в NET — sendTracked. */
 var TRACKED=[],lastConfirm='',linkEpoch=0;
 function loseLink(){
+  mqLost();
   ++linkEpoch;
   let active=TRACKED.some(r=>!r.done)||!!(BUSY&&BUSY.watch);
   TRACKED.forEach(r=>r.done=true);TRACKED.length=0;
@@ -843,6 +860,7 @@ C.onMsg=function(topic,payload,retained){
   var p=cfg.prefix+'/';
   if(topic.indexOf(p)!==0)return;
   var rest=topic.slice(p.length),seg=rest.split('/');
+  if(rest==='ota/ack'){if(!retained)mqAck(payload);return}
   if(rest==='status'){if(payload!=='online'&&V.status==='online')loseLink();V.status=payload}
   else if(seg.length===3&&seg[2]==='state'){V[seg[0]+'/'+seg[1]]=payload;noteFeed(seg[0]+'/'+seg[1],retained)}
   else return;
@@ -1651,7 +1669,7 @@ function encodeRing(data){
 async function commitRing(current,data){
   if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Проверьте версию прошивки и лимит истории');
   validBackup(data,true);
-  let token=current.snapshot,s=encodeRing(data),acknowledged=current.fw==='19.5.9';
+  let token=current.snapshot,s=encodeRing(data),acknowledged=['19.5.9','19.5.10'].includes(current.fw);
   async function sendPart(payload){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
     let key=payload.slice(0,payload[0]==='R'?11:9)+'|';
@@ -2060,6 +2078,140 @@ function otaNormUrl(u){
 }
 window.otaNormUrl=otaNormUrl;   /* V18.8: наружу — отладка из консоли и автопроверки */
 var otaWait=null;
+// GenRem MQTT OTA. Acknowledgements refer to bytes written, never to a broker PUBACK.
+var mqJob=null,mqBoard=null;
+function mqText(s){$('mqNote').textContent=s}
+function mqReport(j,s){
+  if(j!==mqJob)return;
+  if(s)$('mqStage').textContent=s;
+  let pct=Math.floor(j.pos*100/j.bytes.length),rate=j.pos/Math.max(1,(Date.now()-j.t0)/1000);
+  $('mqPct').textContent=pct+'%';$('mqFill').style.width=pct+'%';
+  $('mqProgress').setAttribute('aria-valuenow',pct);
+  $('mqBytes').textContent=(j.pos/1024).toFixed(1)+' / '+(j.bytes.length/1024).toFixed(1)+' КБ';
+  $('mqRate').textContent=rate?(rate/1024).toFixed(1)+' КБ/с':'—';
+  $('mqEta').textContent=rate&&pct<100?'≈ '+Math.ceil((j.bytes.length-j.pos)/rate)+' с':'—';
+  $('mqRetries').textContent=j.retries;
+}
+function mqEnd(j,s,ok=false){
+  if(j!==mqJob)return;
+  clearTimeout(j.timer);clearInterval(j.clock);mqJob=null;
+  $('mqGo').disabled=$('otaUrlGo').disabled=false;
+  $('mqStage').textContent=s;$('mqStage').style.color=ok?'#8ff0be':'#ffb0a8';
+  $('mqHint').textContent=ok?'Плата сообщила версию и хеш установленного образа.':'Перед повтором проверьте состояние платы.';
+  $('mqCancel').disabled=false;$('mqCancel').textContent='Закрыть';mqText(s)
+}
+function mqLost(){
+  mqBoard=null;
+  if(mqJob&&!mqJob.final)mqEnd(mqJob,'Связь прервана. Передача остановлена.')
+}
+const mqHex=a=>Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');
+const mqRandom=n=>crypto.getRandomValues(new Uint8Array(n));
+const mqImport=b=>crypto.subtle.importKey('raw',b,'AES-GCM',false,['encrypt']);
+async function mqPacket(j,op,data){
+  let head=enc.encode(op+j.ticket+j.sid+j.pos.toString(16).padStart(8,'0')),iv=mqRandom(12);
+  let body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:head},op==='B'?j.master:j.key,data);
+  return cat([head,iv,new Uint8Array(body)])
+}
+async function mqSend(j,op,data){
+  if(j!==mqJob)return;
+  clearTimeout(j.timer);j.op=op;j.tries=0;
+  let frame;
+  try{frame=await mqPacket(j,op,data)}catch(e){mqEnd(j,'Ошибка шифрования');return}
+  function attempt(){
+    if(j!==mqJob||j.op!==op||j.cancelling&&op!=='X')return;
+    if(j.tries++>=4){
+      if(j.final)return mqReboot(j);
+      return mqEnd(j,op==='X'?'Отмена не подтверждена. Дождитесь тайм-аута платы.':'Нет ответа платы. Проверьте связь, лимиты MQTT и ключ сборки.')
+    }
+    if(j.tries>1){j.retries++;mqReport(j)}
+    j.timer=setTimeout(attempt,op==='B'||op==='F'?14000:3500);
+    mqttPublishQos1(j.topic,frame,null,()=>{if(j===mqJob&&!C.open)mqLost()})
+  }
+  attempt()
+}
+function mqReboot(j){
+  if(j.reboot)return;
+  clearTimeout(j.timer);j.reboot=true;
+  mqReport(j,'Ожидание перезагрузки платы…');
+  j.timer=setTimeout(()=>mqEnd(j,'Новая загрузка не подтверждена. Проверьте версию платы.'),95000)
+}
+function mqAck(msg){
+  let a=msg.split('|'),j=mqJob;
+  if(a[0]==='hello'&&/^[a-f0-9]{16}$/.test(a[1])&&/^[a-f0-9]{64}$/.test(a[2])){
+    mqBoard={boot:a[1],hash:a[2],version:a[3],time:Date.now()};
+    if(j&&j.final&&j.boot!==a[1]){
+      let ok=j.hash===a[2]&&j.version===a[3];
+      mqEnd(j,ok?'Установлена версия '+j.version:'Плата загрузила другой образ',ok)
+    }
+    return
+  }
+  if(!j||j.sid!==a[0]||!a[1])return;
+  let reply=a[1];
+  if(reply.startsWith('E')){
+    let reason={size:'Размер образа не подходит',stop:'Проверьте Stop, АКБ и отсутствие аварий',bus:'Нет свежих данных Modbus',timeout:'Время ожидания истекло',format:'Несовместимый образ',begin:'Раздел OTA занят или недоступен',write:'Ошибка записи',hash:'Проверка образа не пройдена',boot:'Ошибка выбора раздела',cancel:'Обновление отменено'};
+    return mqEnd(j,reason[reply.slice(1)]||'Плата отклонила обновление')
+  }
+  if(reply==='R'&&j.final)return mqReboot(j);
+  if(j.cancelling||j.final||!/^D\d+$/.test(reply))return;
+  let next=Number(reply.slice(1));
+  if(j.op==='B'&&next===0)j.t0=Date.now();
+  else if(j.op!=='D'||next!==Math.min(j.pos+2048,j.bytes.length))return;
+  j.pos=next;
+  if(next===j.bytes.length){
+    j.final=true;$('mqCancel').disabled=true;
+    mqReport(j,'Проверка образа и состояния контроллера…');
+    mqSend(j,'F',new Uint8Array([1]))
+  }else{
+    mqReport(j,'Запись прошивки…');mqSend(j,'D',j.bytes.subarray(next,next+2048))
+  }
+}
+async function mqPrepare(f){
+  if(!f||!/\.ota\.bin$/i.test(f.name)||/TEST_ONLY/i.test(f.name)||f.size>1835008||f.size<1024)throw Error('Выберите рабочую прошивку .ota.bin до 1792 КБ');
+  if(!window.crypto?.subtle)throw Error('Для шифрования откройте PWA через HTTPS');
+  let bytes=new Uint8Array(await f.arrayBuffer());
+  if(bytes[0]!==233||bytes[12]||bytes[13]||bytes[23]!==1)throw Error('Нужен образ приложения ESP32 с SHA-256');
+  let hash=mqHex(bytes.slice(-32));
+  if(hash!==mqHex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.subarray(0,-32)))))throw Error('Повреждён файл прошивки');
+  let m=/GENREM-ESP32-MQ1\|(\d+\.\d+\.\d+)\|([a-f0-9]{64})\|ENDGR/.exec(new TextDecoder('latin1').decode(bytes));
+  if(!m)throw Error('Нужна приватная сборка GenRem с поддержкой MQTT OTA');
+  let master=await mqImport(Uint8Array.from(m[2].match(/../g),h=>parseInt(h,16)));
+  return {bytes,hash,version:m[1],master}
+}
+async function mqStart(j){
+  if(mqJob||otaWait||!ready()||!boardOnline()||!mqBoard||mqBoard.boot!==j.boot||j.ticket!==gTxt('ota_ticket')||g('binary_sensor/running')!=='OFF')return mqText('Состояние изменилось. Повторите проверку.');
+  mqJob=j;$('mqGo').disabled=$('otaUrlGo').disabled=true;
+  $('mqVersion').textContent=mqBoard.version+' → '+j.version;
+  $('mqStage').style.color='';$('mqCancel').textContent='Отменить';$('mqCancel').disabled=false;
+  $('mqHint').textContent='Оставьте панель открытой и не выключайте питание.';
+  $('mqOverlay').classList.add('show');$('mqCancel').focus();
+  mqReport(j,'Проверка Stop и питания…');
+  j.clock=setInterval(()=>mqReport(j),1000);
+  mqSend(j,'B',j.start)
+}
+$('mqCancel').onclick=()=>{
+  let j=mqJob;
+  if(!j){$('mqOverlay').classList.remove('show');return}
+  if(j.final||j.cancelling)return;
+  j.cancelling=true;$('mqCancel').disabled=true;mqReport(j,'Отмена…');
+  mqSend(j,'X',new Uint8Array([1]))
+};
+$('mqGo').onclick=()=>{if(!mqJob&&!otaWait)$('mqFile').click()};
+$('mqFile').onchange=async function(){
+  let f=this.files[0];this.value='';if(!f||mqJob||otaWait)return;
+  try{
+    if(!ready()||!boardOnline())throw Error('Нет связи с платой');
+    if(!mqBoard||Date.now()-mqBoard.time>16000)throw Error('Нет ответа MQTT OTA. Нужна плата 19.5.10+ и доступ к теме ota/ack. Подождите 5 секунд.');
+    let ticket=gTxt('ota_ticket');
+    if(!/^[a-f0-9]{16}$/.test(ticket)||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
+    mqText('Проверка файла…');
+    let j=await mqPrepare(f),session=mqRandom(32),start=new Uint8Array(68);
+    new DataView(start.buffer).setUint32(0,j.bytes.length);start.set(j.bytes.slice(-32),4);start.set(session,36);
+    Object.assign(j,{start,key:await mqImport(session),ticket,boot:mqBoard.boot,topic:cfg.prefix+'/ota/file',sid:mqHex(mqRandom(8)),pos:0,retries:0,t0:Date.now()});
+    mqText('Файл проверен · '+j.version);
+    ask('Обновить прошивку?',mqBoard.version+' → '+j.version+' · '+Math.ceil(f.size/1024)+' КБ. Убедитесь, что выбран Stop, автозапуск исключён и питание стабильно. Плата перезагрузится.',()=>mqStart(j))
+  }catch(e){mqText(e.message)}
+};
+
 function otaMsg(text,error){
   var e=$('otaUrlSt');e.textContent=text;e.style.color=error?'#ff9e92':'#92d7b0';
 }
@@ -2081,7 +2233,7 @@ function otaFeed(key){
     endOta('Плата передала новую версию '+m,false);
 }
 $('otaUrlGo').onclick=function(){
-  if(otaWait)return;
+  if(otaWait||mqJob)return;
   if(!ready()||!boardOnline()){otaMsg('Нет связи с платой',true);return}
   var u=otaNormUrl($('otaUrlInp').value.trim()),md5=$('otaMd5Inp').value.trim().toLowerCase();
   if(!/^https:\/\/[^/?#@\s]+\/[^#\s]*\.ota\.bin(?:\?[^#\s]+)?$/.test(u)||u.length>1024||/[@\\]/.test(u)||/TEST_ONLY/i.test(u)){
@@ -2724,7 +2876,7 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
    гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
    держит файлы 10 минут). */
 if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5.9').catch(function(){}) } catch(e){}
+  try { navigator.serviceWorker.register('sw.js?v=19.5.10').catch(function(){}) } catch(e){}
 }
 </script>
 </body>
