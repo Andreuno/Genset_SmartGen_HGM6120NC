@@ -27,7 +27,7 @@
      диска или страница платы genset.local), скрипт в конце страницы подставляет встроенный data-URI
      манифест с тем же именем «Genset» и SVG-иконкой (до V18.6 манифест был только data-URI с именем
      «Генератор»). -->
-<link rel="manifest" href="manifest.webmanifest?v=19.5.10">
+<link rel="manifest" href="manifest.webmanifest?v=19.6.0">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e8edf0}
@@ -342,7 +342,7 @@ button:focus-visible,.in:focus-visible{outline:2px solid #ffb020;outline-offset:
   </div></div>
 </div>
 <!-- V19.0.0: сноска версии интерфейса — в самом низу главной страницы, по центру (обновлять при каждом выпуске). -->
-<div class="uiVer">Версия интерфейса — 19.5.10</div>
+<div class="uiVer">Версия интерфейса — 19.6.0</div>
 <div id="toast"></div>
 <!-- V18.2: оверлей выполнения команды — затемнение + спиннер по центру (подпись и подсказка на карточке). -->
 <div class="sheet" id="mqOverlay" role="dialog" aria-modal="true" aria-labelledby="mqTitle" style="z-index:12">
@@ -1546,7 +1546,7 @@ function sendRaw(sub,payload){
   });   /* V13.4: честный промис — mqttPublish возвращает false, если нет соединения (C.open); раньше Promise.resolve(false) резолвился всегда, и restore_global писал «применены» даже без публикации */
 }
 function dumpLog(msg,err){var el=$('dumpLog');if(el){el.textContent=msg;el.style.color=err?'#ffb020':'#9aa7ae'}}
-var RESTORE_TYPES={"ignition_idle_off":["switch"],"heater_off_run":["switch"],"heater_no_mains_off":["switch"],"heater_auto":["switch"],"heater_hide_main":["switch"],"heater_hide_note":["switch"],"poll_enabled":["switch"],"poll_on_boot":["switch"],"poll_1_enabled":["switch"],"poll_2_enabled":["switch"],"poll_3_enabled":["switch"],"poll_4_enabled":["switch"],"remember_state":["switch"],"stop_after_engine_stop":["switch"],"smart_fuel":["switch"],"manual_on_start":["switch"],"show_controller_state":["switch"],"remote_bind_ignition":["switch"],"remote_hide_main":["switch"],"remote_hide_note":["switch"],"notify_alarm":["switch"],"notify_alarm_clear":["switch"],"notify_mains_off":["switch"],"notify_mains_on":["switch"],"notify_start":["switch"],"notify_stop":["switch"],"notify_mode":["switch"],"notify_history":["switch"],"notify_ign_idle":["switch"],"auto_schedule":["switch"],"auto_schedule_note":["switch"],"auto_schedule_mon":["switch"],"auto_schedule_mon_i1":["switch"],"auto_schedule_mon_i2":["switch"],"auto_schedule_tue":["switch"],"auto_schedule_tue_i1":["switch"],"auto_schedule_tue_i2":["switch"],"auto_schedule_wed":["switch"],"auto_schedule_wed_i1":["switch"],"auto_schedule_wed_i2":["switch"],"auto_schedule_thu":["switch"],"auto_schedule_thu_i1":["switch"],"auto_schedule_thu_i2":["switch"],"auto_schedule_fri":["switch"],"auto_schedule_fri_i1":["switch"],"auto_schedule_fri_i2":["switch"],"auto_schedule_sat":["switch"],"auto_schedule_sat_i1":["switch"],"auto_schedule_sat_i2":["switch"],"auto_schedule_sun":["switch"],"auto_schedule_sun_i1":["switch"],"auto_schedule_sun_i2":["switch"],"notify_err":["switch"],"time_ntp_sync":["switch"],"time_controller_backup":["switch"],"web_heap_min":["number",0,120],"web_watchdog":["number",30,600],"stop_pause":["number",0,30],"ignition_idle_min":["number",1,240],"auto_schedule_hold_min":["number",0,120],"auto_schedule_mon_on1":["number",0,1439],"auto_schedule_mon_off1":["number",0,1439],"auto_schedule_mon_on2":["number",0,1439],"auto_schedule_mon_off2":["number",0,1439],"auto_schedule_tue_on1":["number",0,1439],"auto_schedule_tue_off1":["number",0,1439],"auto_schedule_tue_on2":["number",0,1439],"auto_schedule_tue_off2":["number",0,1439],"auto_schedule_wed_on1":["number",0,1439],"auto_schedule_wed_off1":["number",0,1439],"auto_schedule_wed_on2":["number",0,1439],"auto_schedule_wed_off2":["number",0,1439],"auto_schedule_thu_on1":["number",0,1439],"auto_schedule_thu_off1":["number",0,1439],"auto_schedule_thu_on2":["number",0,1439],"auto_schedule_thu_off2":["number",0,1439],"auto_schedule_fri_on1":["number",0,1439],"auto_schedule_fri_off1":["number",0,1439],"auto_schedule_fri_on2":["number",0,1439],"auto_schedule_fri_off2":["number",0,1439],"auto_schedule_sat_on1":["number",0,1439],"auto_schedule_sat_off1":["number",0,1439],"auto_schedule_sat_on2":["number",0,1439],"auto_schedule_sat_off2":["number",0,1439],"auto_schedule_sun_on1":["number",0,1439],"auto_schedule_sun_off1":["number",0,1439],"auto_schedule_sun_on2":["number",0,1439],"auto_schedule_sun_off2":["number",0,1439],"poll_duration":["number",30,600],"poll_keep_ign_min":["number",0,60],"history_max":["number",10,30],"fuel_tank_l":["number",1,1000],"fuel_sensor_error":["number",0,20],"poll_1_min":["number",1,1440],"poll_1_from":["number",0,23],"poll_1_to":["number",1,24],"poll_2_min":["number",1,1440],"poll_2_from":["number",0,23],"poll_2_to":["number",1,24],"poll_3_min":["number",1,1440],"poll_3_from":["number",0,23],"poll_3_to":["number",1,24],"poll_4_min":["number",1,1440],"poll_4_from":["number",0,23],"poll_4_to":["number",1,24],"net_eth_down":["number",10,300],"heat_temp_min":["number",0,60],"heat_temp_max":["number",1,80],"heat_pause_min":["number",0,60],"net_wifi_hold":["number",10,1440],"net_wifi_fail":["number",30,600],"net_priority":["select",["ethernet","wifi"]],"time_priority":["select",["Сначала NTP (интернет)","Сначала контроллер"]]};
+var RESTORE_TYPES={"stop_on_schedule_disable":["switch"],"ignition_idle_off":["switch"],"heater_off_run":["switch"],"heater_no_mains_off":["switch"],"heater_auto":["switch"],"heater_hide_main":["switch"],"heater_hide_note":["switch"],"poll_enabled":["switch"],"poll_on_boot":["switch"],"poll_1_enabled":["switch"],"poll_2_enabled":["switch"],"poll_3_enabled":["switch"],"poll_4_enabled":["switch"],"remember_state":["switch"],"stop_after_engine_stop":["switch"],"smart_fuel":["switch"],"manual_on_start":["switch"],"show_controller_state":["switch"],"remote_bind_ignition":["switch"],"remote_hide_main":["switch"],"remote_hide_note":["switch"],"notify_alarm":["switch"],"notify_alarm_clear":["switch"],"notify_mains_off":["switch"],"notify_mains_on":["switch"],"notify_start":["switch"],"notify_stop":["switch"],"notify_mode":["switch"],"notify_history":["switch"],"notify_ign_idle":["switch"],"auto_schedule":["switch"],"auto_schedule_note":["switch"],"auto_schedule_mon":["switch"],"auto_schedule_mon_i1":["switch"],"auto_schedule_mon_i2":["switch"],"auto_schedule_tue":["switch"],"auto_schedule_tue_i1":["switch"],"auto_schedule_tue_i2":["switch"],"auto_schedule_wed":["switch"],"auto_schedule_wed_i1":["switch"],"auto_schedule_wed_i2":["switch"],"auto_schedule_thu":["switch"],"auto_schedule_thu_i1":["switch"],"auto_schedule_thu_i2":["switch"],"auto_schedule_fri":["switch"],"auto_schedule_fri_i1":["switch"],"auto_schedule_fri_i2":["switch"],"auto_schedule_sat":["switch"],"auto_schedule_sat_i1":["switch"],"auto_schedule_sat_i2":["switch"],"auto_schedule_sun":["switch"],"auto_schedule_sun_i1":["switch"],"auto_schedule_sun_i2":["switch"],"notify_err":["switch"],"time_ntp_sync":["switch"],"time_controller_backup":["switch"],"web_heap_min":["number",0,120],"web_watchdog":["number",30,600],"stop_pause":["number",0,30],"ignition_idle_min":["number",1,240],"auto_schedule_hold_min":["number",0,120],"auto_schedule_mon_on1":["number",0,1439],"auto_schedule_mon_off1":["number",0,1439],"auto_schedule_mon_on2":["number",0,1439],"auto_schedule_mon_off2":["number",0,1439],"auto_schedule_tue_on1":["number",0,1439],"auto_schedule_tue_off1":["number",0,1439],"auto_schedule_tue_on2":["number",0,1439],"auto_schedule_tue_off2":["number",0,1439],"auto_schedule_wed_on1":["number",0,1439],"auto_schedule_wed_off1":["number",0,1439],"auto_schedule_wed_on2":["number",0,1439],"auto_schedule_wed_off2":["number",0,1439],"auto_schedule_thu_on1":["number",0,1439],"auto_schedule_thu_off1":["number",0,1439],"auto_schedule_thu_on2":["number",0,1439],"auto_schedule_thu_off2":["number",0,1439],"auto_schedule_fri_on1":["number",0,1439],"auto_schedule_fri_off1":["number",0,1439],"auto_schedule_fri_on2":["number",0,1439],"auto_schedule_fri_off2":["number",0,1439],"auto_schedule_sat_on1":["number",0,1439],"auto_schedule_sat_off1":["number",0,1439],"auto_schedule_sat_on2":["number",0,1439],"auto_schedule_sat_off2":["number",0,1439],"auto_schedule_sun_on1":["number",0,1439],"auto_schedule_sun_off1":["number",0,1439],"auto_schedule_sun_on2":["number",0,1439],"auto_schedule_sun_off2":["number",0,1439],"poll_duration":["number",30,600],"poll_keep_ign_min":["number",0,60],"history_max":["number",10,30],"fuel_tank_l":["number",1,1000],"fuel_sensor_error":["number",0,20],"poll_1_min":["number",1,1440],"poll_1_from":["number",0,23],"poll_1_to":["number",1,24],"poll_2_min":["number",1,1440],"poll_2_from":["number",0,23],"poll_2_to":["number",1,24],"poll_3_min":["number",1,1440],"poll_3_from":["number",0,23],"poll_3_to":["number",1,24],"poll_4_min":["number",1,1440],"poll_4_from":["number",0,23],"poll_4_to":["number",1,24],"net_eth_down":["number",10,300],"heat_temp_min":["number",0,60],"heat_temp_max":["number",1,80],"heat_pause_min":["number",0,60],"net_wifi_hold":["number",10,1440],"net_wifi_fail":["number",30,600],"net_priority":["select",["ethernet","wifi"]],"time_priority":["select",["Сначала NTP (интернет)","Сначала контроллер"]]};
 RESTORE_TYPES.auto_schedule_hide=['switch'];
 var arrays52=['h_t0','h_dur','h_fb','h_fa','h_hrs','h_peak','h_src','h_end','h_miss','h_fix'];
 var busyDump=false;
@@ -1557,7 +1557,8 @@ function validBackup(o,full){
   // A file has a format version. Only a live board response carries a write ticket.
   if('dump_format' in o&&o.dump_format!==1)bad('dump_format');
   if('snapshot' in o&&(typeof o.snapshot!=='string'||!/^[a-f0-9]{8}$/.test(o.snapshot)))bad('snapshot');
-  var modern='dump_format' in o||/^19[.]5[.](?:[6-9]|[1-9]\d+)$/.test(o.fw);
+  var since196=/^19[.](?:[6-9]|[1-9]\d+)[.]|^(?:[2-9]\d|\d{3,})[.]/.test(o.fw);
+  var modern=since196||'dump_format' in o||/^19[.]5[.](?:[6-9]|[1-9]\d+)$/.test(o.fw);
   full=full||modern||'snapshot' in o;
   var max=o.history_max??30;
   if(!between(max,10,30))bad('history_max');
@@ -1575,7 +1576,7 @@ function validBackup(o,full){
   });
   if((modern||'rates' in o)&&(!Array.isArray(o.rates)||o.rates.length!==4||!o.rates.every(x=>between(x,0,65535))))bad('rates');
   Object.keys(RESTORE_TYPES).forEach(function(k){
-    if(!(k in o)){if(full&&(k!=='auto_schedule_hide'||o.rates))bad(k);return}
+    if(!(k in o)){if(k==='stop_on_schedule_disable'&&!since196)return;if(full&&(k!=='auto_schedule_hide'||o.rates))bad(k);return}
     var a=RESTORE_TYPES[k],v=o[k];
     if(a[0]==='switch'?typeof v!=='boolean':a[0]==='number'?!between(v,a[1],a[2]):!a[1].includes(v))bad(k)
   });
@@ -1666,20 +1667,31 @@ function encodeRing(data){
   }
   return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
 }
-async function commitRing(current,data){
+async function commitRing(current,data,retry=true){
   if(!current.rates||!current.snapshot||current.history_max!==data.history_max)throw Error('Проверьте версию прошивки и лимит истории');
   validBackup(data,true);
-  let token=current.snapshot,s=encodeRing(data),acknowledged=['19.5.9','19.5.10'].includes(current.fw);
+  let token=current.snapshot,s=encodeRing(data),acknowledged=('stop_on_schedule_disable' in current)||/^19[.]5[.](9|[1-9]\d+)$/.test(current.fw);
   async function sendPart(payload){
     if(!boardOnline()||g('binary_sensor/running')!=='OFF')throw Error('Проверьте связь и остановку двигателя');
     let key=payload.slice(0,payload[0]==='R'?11:9)+'|';
     await sendRaw('text/restore_global/command',payload);
     if(!acknowledged){await sleep56(85);return}
     await until56(()=>String(gTxt('history_ack')||'').startsWith(key));
-    if(gTxt('history_ack')!==key+'ok')throw Error('Плата отклонила запись истории. Перечитайте данные')
+    const reason=gTxt('history_ack').slice(key.length);
+    if(reason!=='ok'){
+      const reasons={running:'Двигатель работает или запускается.',fuel:'Идёт пауза после остановки или замер топлива. Повторите сохранение после завершения.',changed:'История изменилась. Откройте редактор заново.',row:'Некорректные данные записи.',format:'Неполный набор записей или неверный лимит.',ram:'Недостаточно свободной памяти платы.',nvs:'Не удалось сохранить данные во флеш-память. Проверьте журнал платы.',ota:'Идёт обновление прошивки.'};
+      throw Object.assign(Error('Плата отклонила запись истории. '+(reasons[reason]||'Проверьте паузу после остановки и перечитайте данные.')),{reason})
+    }
   }
+  try{
   for(let i=0;i<30;i+=3)await sendPart('R'+token+String(i).padStart(2,'0')+s.slice(i*64,(i+3)*64));
   await sendPart('C'+token+[data.h_count,data.h_head,data.last_starts,data.pending_starts].join(','));
+  }catch(e){
+    if(!retry||e.reason!=='changed')throw e;
+    let fresh=await snapshot();
+    if(!sameRing(fresh,current))throw e;
+    return commitRing(fresh,data,false)
+  }
   if(!acknowledged)await sleep56(450);
   let result=await snapshot();
   if(!sameRing(result,data))throw Error('Нет подтверждения записи. Проверьте паузу, связь и перечитайте историю.');
@@ -1701,7 +1713,7 @@ async function dumpRestore(data,restorePin){
       if(k==='auto_schedule'){
         let pin=restorePin;
         if(!/^\d{4}$/.test(pin||''))throw Error('Нет состояния пароля');
-        await sendRaw('text/panel_pass/command','A'+(v?'1':'0')+pin);
+        await sendRaw('text/panel_pass/command',('stop_on_schedule_disable' in before?'B':'A')+(v?'1':'0')+pin);
         await until56(()=>g('switch/auto_schedule')===(v?'ON':'OFF'));return
       }
       let dom=RESTORE_TYPES[k][0];
@@ -2377,6 +2389,7 @@ var SETUP=[
      на плате семантика switch+_on/_off не менялась. Время хранится минутами от полуночи. */
   {t:'sub',name:'AUTO по расписанию',rows:[
    {t:'sw',k:'auto_schedule',lb:'Включить Auto по расписанию',hint:'В начале интервала плата запрашивает AUTO. После интервала работающий генератор продолжит работу до самостоятельной остановки.'},
+   {t:'sw',k:'stop_on_schedule_disable',lb:'Stop при ручном отключении AUTO по расписанию',hint:'Если двигатель остановлен и контроллер в Auto, плата сразу проверит состояние и запросит Stop без удержания. При работе двигателя или конфликте команд Stop пропускается. Окончание интервала и загрузка дампа не вызывают эту команду.'},
    {t:'sw',k:'auto_schedule_hide',lb:'Скрывать тумблер AUTO по расписанию',hint:'Скрывает переключатель на главной странице. Расписание продолжает действовать.'},
    {t:'num',k:'auto_schedule_hold_min',lb:'Удерживать Auto после времени отключения, мин',min:0,max:120,step:1,hint:'После паузы возобновляется штатная логика бездействия. Закрытие окна не отправляет Stop.'},
    {t:'sw',k:'auto_schedule_note',lb:'Отображать сноску состояния',hint:'Под блоком кнопок управления (в блоке сносок с Remote и Подогревом) появляется строка «Auto по расписанию: активно (в окне расписания) / завершение — удержание Auto / ожидание окна». Показывается, только пока включён «Включить Auto по расписанию». Состояние окна публикует плата (text_sensor auto_schedule_state). Включена по умолчанию.'},
@@ -2828,6 +2841,51 @@ document.addEventListener('visibilitychange',function(){
   if(document.hidden)return;
   if(!C.open&&!C.ws&&!C.stop){clearTimeout(C.retry);C.delay=2000;mqttConnect()}
 });
+// Check only the hosted PWA. Leave edits, transfers and pending commands alone.
+(function(){
+  if(!/^(https?:)$/.test(location.protocol)||!/(?:\/|\/index\.html)$/.test(location.pathname))return;
+  const current='19.6.0';
+  let checking=false,next='',leaving=false,last=0;
+  function newer(s){
+    if(!/^\d+\.\d+\.\d+$/.test(s))return false;
+    let a=s.split('.').map(Number),b=current.split('.').map(Number);
+    for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];
+    return false
+  }
+  function apply(){
+    if(!next||leaving||document.hidden||!navigator.onLine||busyDump||mqJob||otaWait||waiters.size||
+       TRACKED.some(r=>!r.done)||Object.keys(C.pending).length||
+       document.querySelector('.sheet.show,#busyOv.show,[data-dirty="1"],[aria-busy="true"],input:focus,select:focus,textarea:focus'))return;
+    try{
+      if(sessionStorage.getItem('grUpdate:'+location.pathname)===next)return;
+      sessionStorage.setItem('grUpdate:'+location.pathname,next)
+    }catch(e){if(new URL(location.href).searchParams.get('gr_ui')===next)return}
+    leaving=true;
+    const dest=new URL(location.href);dest.searchParams.set('gr_ui',next);location.replace(dest.href)
+  }
+  async function check(){
+    if(document.hidden||checking||leaving||!navigator.onLine||Date.now()-last<3000)return;
+    checking=true;last=Date.now();
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+    try{
+      const opt={cache:'no-store',signal:ctrl.signal};
+      const response=await fetch('./version.json?t='+last,opt);
+      if(!response.ok)return;
+      const v=(await response.json()).version;
+      if(!newer(v)){next='';return}
+      const page=await fetch('./index.html?gr_ui='+v,opt);
+      if(!page.ok||!(await page.text()).includes('class="uiVer">Версия интерфейса — '+v+'<'))return;
+      next=v;apply()
+    }catch(e){}finally{clearTimeout(timer);checking=false}
+  }
+  if('serviceWorker' in navigator&&window.isSecureContext){
+    navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+    navigator.serviceWorker.addEventListener('controllerchange',check)
+  }
+  window.addEventListener('online',check);
+  document.addEventListener('visibilitychange',check);
+  setInterval(check,300000);setInterval(apply,2000);check()
+})();
 render();
 if(loadCfg.had){startNet()}
 else{conn={s:'wait',t:'настройте подключение (⚙)'};render();pinGate('Настройки',openCfg)}
@@ -2869,15 +2927,6 @@ else{conn={s:'wait',t:'настройте подключение (⚙)'};render(
     fetch(l.href).then(function(r){if(!r.ok)fallbackManifest()}).catch(fallbackManifest);
   }else fallbackManifest();
 })();
-/* Service worker — офлайн-оболочка и установка. Регистрируется только в защищённом контексте
-   (https:// или localhost/127.0.0.1): браузер не даёт SW на file:// и на http://genset.local —
-   там панель работает как раньше, брендинг «Genset» обеспечивает fallback-манифест выше.
-   V18.6.2: параметр ?v= в адресе sw.js — при выпуске новой версии SW меняет URL, поэтому браузер
-   гарантированно скачивает свежий файл, а не отдаёт его из HTTP-кэша хостинга (GitHub Pages
-   держит файлы 10 минут). */
-if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')) {
-  try { navigator.serviceWorker.register('sw.js?v=19.5.10').catch(function(){}) } catch(e){}
-}
 </script>
 </body>
 </html>
